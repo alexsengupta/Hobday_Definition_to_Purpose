@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marine Heatwave Explorers</title>
+<meta name="description" content="Two interactive companions to a paper on how marine heatwave definitions should be matched to scientific purpose.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab-notebook page. Text column beside a figure in the explainer; stacked numbered work areas in the explorer. */
+:root {
+  --bg: #f4f7f9; --panel: #ffffff; --ink: #14283a; --muted: #5b7083; --line: #d5dee6; --accent: #0e7490; --accent-ink: #ffffff;
+  --mhw: #2f6fb7; --dhw: #d9801f; --abs: #7b4bb0; --org: #c2255c; --hit: #2a9d5c; --miss: #c8372d; --fa: #e3bd1e; --soft: #e9eff3;
+  --display: "Source Serif 4", Georgia, "Times New Roman", serif; --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #0f1a24; --panel: #16242f; --ink: #e6eef3; --muted: #93a7b6; --line: #2b3d4b; --accent: #38b2cc; --accent-ink: #06222b;
+  --mhw: #6aa6e8; --dhw: #f0a04b; --abs: #b592e6; --org: #f06292; --hit: #4cc38a; --miss: #f0655a; --fa: #f2d04a; --soft: #1e303d; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #0f1a24; --panel: #16242f; --ink: #e6eef3; --muted: #93a7b6; --line: #2b3d4b; --accent: #38b2cc; --accent-ink: #06222b;
+  --mhw: #6aa6e8; --dhw: #f0a04b; --abs: #b592e6; --org: #f06292; --hit: #4cc38a; --miss: #f0655a; --fa: #f2d04a; --soft: #1e303d; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.45rem; } h3 { font-size: 1.05rem; font-family: var(--body); }
+p { margin: 0; } a { color: var(--accent); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.top .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding-top: 14px; padding-bottom: 14px; }
+.tag { color: var(--muted); font-size: .95rem; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { font: inherit; font-size: .92rem; padding: 7px 13px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn { font: inherit; font-size: .92rem; padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.btn:hover, .seg button:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.quiet { border-color: transparent; color: var(--accent); background: transparent; text-decoration: underline; padding-left: 4px; padding-right: 4px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select { font: inherit; font-size: .92rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+main { padding: 22px 0 40px; }
+canvas { display: block; width: 100%; }
+.fig { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.fig h3 { margin-bottom: 8px; }
+.cap { color: var(--muted); font-size: .88rem; margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.lab { font-size: .88rem; color: var(--muted); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .84rem; color: var(--muted); margin-top: 8px; }
+.key i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
+.key i.ln { height: 0; border-top: 2px solid; border-radius: 0; vertical-align: middle; }
+.key i.dash { border-top-style: dashed; } .key i.dot { border-top-style: dotted; }
+
+
+.hero { padding: 34px 0 8px; display: flex; flex-direction: column; gap: 12px; max-width: 70ch; }
+.hero h1 { font-size: 2rem; }
+.hero p { font-size: 1.08rem; }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin: 22px 0 30px; }
+.tool { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: var(--ink); }
+.tool:hover, .tool:focus-visible { border-color: var(--accent); outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.tool .q { font-family: var(--display); font-size: 1.3rem; line-height: 1.25; }
+.tool .name { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.tool ul { margin: 0; padding-left: 1.1em; color: var(--muted); font-size: .95rem; display: flex; flex-direction: column; gap: 4px; }
+.tool .go { margin-top: auto; padding-top: 6px; color: var(--accent); font-weight: 600; }
+.tool svg { width: 100%; height: 86px; display: block; }
+.about { max-width: 75ch; display: flex; flex-direction: column; gap: 10px; color: var(--muted); padding-bottom: 36px; }
+.about b { color: var(--ink); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="hero">
+    <h1>Marine Heatwave Explorers</h1>
+    <p>Two interactive models that accompany the paper <i>Linking marine heatwave definitions to scientific purpose</i>. Each starts with a short explainer and then lets you change the settings yourself.</p>
+  </div>
+  <div class="tools">
+    <a class="tool" href="heat-metric-explorer.html">
+      <svg viewBox="0 0 300 86" aria-hidden="true"><path d="M0 50 C30 10 60 10 90 50 S150 90 180 50 240 10 300 50" fill="none" stroke="var(--ink)" stroke-width="1.5"/><rect x="0" y="66" width="300" height="5" fill="var(--soft)"/><rect x="0" y="74" width="300" height="5" fill="var(--soft)"/><rect x="0" y="82" width="300" height="4" fill="var(--soft)"/><rect x="40" y="66" width="30" height="5" fill="var(--mhw)"/><rect x="150" y="66" width="18" height="5" fill="var(--mhw)"/><rect x="232" y="66" width="34" height="5" fill="var(--mhw)"/><rect x="238" y="74" width="40" height="5" fill="var(--dhw)"/><rect x="44" y="82" width="8" height="4" fill="var(--abs)"/><rect x="60" y="82" width="5" height="4" fill="var(--abs)"/><rect x="236" y="82" width="10" height="4" fill="var(--abs)"/><rect x="252" y="82" width="6" height="4" fill="var(--abs)"/></svg>
+      <span class="name">Heat Metric Explorer</span>
+      <span class="q">Which heat metric warns of harm?</span>
+      <ul><li>Build a simulated organism: what its thermal limit follows and how long heat damage lasts.</li><li>See when it is harmed, and whether MHW, DHW≥4 or MMM+1 raised the alarm.</li><li>Map hits and false alarms across many kinds of organism.</li></ul>
+      <span class="go">Open the Heat Metric Explorer →</span>
+    </a>
+    <a class="tool" href="mhw-definition-explorer.html">
+      <svg viewBox="0 0 300 86" aria-hidden="true"><line x1="0" y1="8" x2="300" y2="8" stroke="var(--line)" stroke-dasharray="2 3"/><path d="M0 80 C90 80 110 76 150 50 S220 12 300 9" fill="none" stroke="var(--ink)" stroke-width="2.2"/><path d="M0 78 C50 76 80 60 110 36 S180 10 300 8" fill="none" stroke="var(--mhw)" stroke-width="2.2"/><path d="M0 72 C40 70 60 74 100 71 S160 73 200 70 260 73 300 71" fill="none" stroke="var(--dhw)" stroke-width="2.2"/></svg>
+      <span class="name">MHW Definition Explorer</span>
+      <span class="q">How much do the choices in the definition matter?</span>
+      <ul><li>Generate a temperature record with a seasonal cycle, random variability and steady warming.</li><li>Compare the Hobday et al. (2016) default with other baselines, percentiles and durations.</li><li>Watch heatwave days, frequency, duration and intensity change through 150 years.</li></ul>
+      <span class="go">Open the MHW Definition Explorer →</span>
+    </a>
+  </div>
+  <div class="about">
+    <p><b>About.</b> Both tools use synthetic oceans, and the organisms in the first are idealised. They illustrate how metrics and definitions behave. They are not evidence about any real place or species.</p>
+    <p>Everything runs in your browser and nothing is uploaded. Companion to Sen Gupta et al. (manuscript in preparation). Version 0.9, December 2026. Citation and archive link to be added on publication.</p>
+  </div>
+</main>
+</body>
+</html>

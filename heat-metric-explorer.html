@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heat Metric Explorer</title>
+<meta name="description" content="An interactive model showing how well three heat metrics (marine heatwaves, Degree Heating Weeks and a fixed threshold) warn of harm to organisms that respond to heat in different ways.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab-notebook page. Text column beside a figure in the explainer; stacked numbered work areas in the explorer. */
+:root {
+  --bg: #f4f7f9; --panel: #ffffff; --ink: #14283a; --muted: #5b7083; --line: #d5dee6; --accent: #0e7490; --accent-ink: #ffffff;
+  --mhw: #2f6fb7; --dhw: #d9801f; --abs: #7b4bb0; --org: #c2255c; --hit: #2a9d5c; --miss: #c8372d; --fa: #e3bd1e; --soft: #e9eff3;
+  --display: "Source Serif 4", Georgia, "Times New Roman", serif; --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #0f1a24; --panel: #16242f; --ink: #e6eef3; --muted: #93a7b6; --line: #2b3d4b; --accent: #38b2cc; --accent-ink: #06222b;
+  --mhw: #6aa6e8; --dhw: #f0a04b; --abs: #b592e6; --org: #f06292; --hit: #4cc38a; --miss: #f0655a; --fa: #f2d04a; --soft: #1e303d; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #0f1a24; --panel: #16242f; --ink: #e6eef3; --muted: #93a7b6; --line: #2b3d4b; --accent: #38b2cc; --accent-ink: #06222b;
+  --mhw: #6aa6e8; --dhw: #f0a04b; --abs: #b592e6; --org: #f06292; --hit: #4cc38a; --miss: #f0655a; --fa: #f2d04a; --soft: #1e303d; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.45rem; } h3 { font-size: 1.05rem; font-family: var(--body); }
+p { margin: 0; } a { color: var(--accent); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.top .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding-top: 14px; padding-bottom: 14px; }
+.tag { color: var(--muted); font-size: .95rem; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { font: inherit; font-size: .92rem; padding: 7px 13px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn { font: inherit; font-size: .92rem; padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.btn:hover, .seg button:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.quiet { border-color: transparent; color: var(--accent); background: transparent; text-decoration: underline; padding-left: 4px; padding-right: 4px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select { font: inherit; font-size: .92rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+main { padding: 22px 0 40px; }
+canvas { display: block; width: 100%; }
+.fig { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.fig h3 { margin-bottom: 8px; }
+.cap { color: var(--muted); font-size: .88rem; margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.lab { font-size: .88rem; color: var(--muted); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .84rem; color: var(--muted); margin-top: 8px; }
+.key i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
+.key i.ln { height: 0; border-top: 2px solid; border-radius: 0; vertical-align: middle; }
+.key i.dash { border-top-style: dashed; } .key i.dot { border-top-style: dotted; }
+
+/* Explainer */
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 16px; }
+.steps button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+.steps button[aria-current="step"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+.stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
+.stage[hidden] { display: none; }
+.stage .txt { display: flex; flex-direction: column; gap: 12px; max-width: 62ch; }
+.stage .txt ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; }
+.eyebrow { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.vis { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stepnav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.stepnav .sp { flex: 1; }
+details.tech { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 0 12px; }
+details.tech summary { cursor: pointer; padding: 9px 0; font-weight: 600; font-size: .93rem; color: var(--accent); }
+details.tech > div { display: flex; flex-direction: column; gap: 9px; padding: 2px 0 12px; font-size: .93rem; }
+.eq { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 1rem; padding: 6px 10px; background: var(--soft); border-radius: 6px; overflow-x: auto; white-space: nowrap; }
+.note { border-left: 3px solid var(--accent); background: var(--soft); padding: 10px 12px; border-radius: 0 8px 8px 0; font-size: .95rem; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+table.oc { border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+table.oc th, table.oc td { border: 1px solid var(--line); padding: 5px 9px; text-align: center; }
+table.oc th { font-weight: 600; background: var(--soft); }
+
+/* Explorer */
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 22px; }
+.work { margin-bottom: 30px; }
+.work > header { display: flex; gap: 12px; align-items: baseline; margin-bottom: 4px; }
+.num { font-family: var(--display); font-size: 1.45rem; color: var(--accent); min-width: 1.2em; }
+.lead { color: var(--muted); max-width: 75ch; margin-bottom: 14px; }
+.build { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+.ctl { display: flex; flex-direction: column; gap: 14px; }
+.orgs { display: flex; flex-wrap: wrap; gap: 8px; }
+.orgs button { flex: 1 1 130px; text-align: left; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.orgs button b { display: block; font-size: .95rem; } .orgs button span { font-size: .82rem; color: var(--muted); }
+.orgs button[aria-pressed="true"] { border-color: var(--org); box-shadow: inset 0 0 0 1px var(--org); }
+.sl { display: flex; flex-direction: column; gap: 3px; }
+.sl .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.sl label { font-weight: 600; font-size: .95rem; } .sl output { font-variant-numeric: tabular-nums; font-size: .92rem; color: var(--org); font-weight: 600; text-align: right; }
+.sl .ends { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--org); margin: 2px 0; }
+.say { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: .94rem; display: flex; flex-direction: column; gap: 6px; }
+.two { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card.best { border-color: var(--hit); box-shadow: inset 0 0 0 1px var(--hit); }
+.card h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pill { font-size: .74rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--hit); color: #fff; }
+.rule { font-size: .84rem; color: var(--muted); }
+.big { font-size: 1rem; } .big b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.stack { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--soft); }
+.stack i { display: block; height: 100%; }
+.auc { font-size: .9rem; color: var(--muted); } .auc b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.verdict { font-size: 1.02rem; margin-bottom: 12px; max-width: 80ch; }
+table.grid { border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; width: 100%; max-width: 620px; }
+table.grid th, table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+table.grid th:first-child, table.grid td:first-child { text-align: left; }
+table.grid td.b { font-weight: 700; } table.grid td.b::after { content: " ●"; color: var(--hit); font-size: .7em; vertical-align: 2px; }
+.scroll { overflow-x: auto; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: .8rem; padding: 6px 8px; border-radius: 6px; line-height: 1.35; z-index: 5; max-width: 240px; white-space: nowrap; }
+.rel { position: relative; }
+.maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.cvmap { height: 370px; }
+.mapwrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 18px; align-items: start; }
+.adv { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 18px; padding-bottom: 12px !important; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; padding: 18px 0 30px; }
+footer .wrap { display: flex; flex-direction: column; gap: 6px; max-width: 1120px; }
+#cvQ { height: 300px; } #cvOcean { height: 300px; } #cvDemoYear { height: 230px; } #cvDemoPulse { height: 200px; } #cvMet { height: 400px; } #cvScore { height: 250px; }
+#cvYear { height: 250px; } #cvPulse { height: 210px; } #cvTS { height: 520px; } #cvRoc { height: 300px; max-width: 340px; } #cvMap { height: 430px; } #cvMort { height: 190px; } #cvHarm { height: 300px; }
+@media (max-width: 860px) { .stage, .build, .maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.cvmap { height: 370px; }
+.mapwrap { grid-template-columns: minmax(0, 1fr); } .cards { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 1.3rem; } }
+.home { display: inline-block; font-size: .85rem; margin-bottom: 2px; }
+.home[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div><a class="home" id="homeLink" href="index.html" hidden>← All tools</a><h1>Heat Metric Explorer</h1><p class="tag">Which heat metric warns of harm? It depends on the organism.</p></div>
+  <div class="seg" role="tablist" aria-label="View">
+    <button id="navExplainer" role="tab" aria-selected="true">Explainer</button>
+    <button id="navExplorer" role="tab" aria-selected="false">Explorer</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+<!-- ================= EXPLAINER ================= -->
+<section id="viewExplainer" aria-label="Explainer">
+  <ol class="steps" id="steps">
+    <li><button data-go="1">1 The question</button></li>
+    <li><button data-go="2">2 The ocean</button></li>
+    <li><button data-go="3">3 The organism</button></li>
+    <li><button data-go="4">4 Harm</button></li>
+    <li><button data-go="5">5 The metrics</button></li>
+    <li><button data-go="6">6 The test</button></li>
+  </ol>
+
+  <div class="stage" data-stage="1">
+    <div class="txt">
+      <p class="eyebrow">Step 1 of 6</p>
+      <h2>Three metrics</h2>
+      <p>Marine heatwaves (MHWs), Degree Heating Weeks (DHW) and fixed temperature thresholds are all used to estimate when marine life may be at risk of heat damage. They are calculated from the same temperature record, yet they often disagree about when danger is predicted.</p>
+      <p>This tool asks one question: when an organism is harmed by heat, which metric raised the alarm?</p>
+      <p>To answer it we need to know exactly when harm happened. Real observations rarely tell us that, so we simulate it: an ocean temperature record, organisms that respond to heat in different ways, and three temperature-based metrics: MHWs, DHWs and a fixed temperature threshold.</p>
+      <p>The chart shows three years of that record, and the days when each metric was on alert. The same water gives three different sets of warnings. The next steps build up what is needed to test them.</p>
+    </div>
+    <div class="vis">
+      <div class="fig"><canvas id="cvQ" role="img" aria-label="Three years of simulated temperature with the alerts from three heat metrics"></canvas>
+        <p class="cap">Coloured bars: days when each metric was on alert.</p></div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="2" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 2 of 6</p>
+      <h2>A simple ocean</h2>
+      <p>The temperature record is built from three parts:</p>
+      <ul>
+        <li><b>A seasonal cycle</b> that repeats every year.</li>
+        <li><b>Slow warm and cool spells</b> lasting weeks to months, like those driven by ocean circulation or El Niño.</li>
+        <li><b>Fast spikes</b> lasting a few days, like those caused by calm, sunny weather.</li>
+      </ul>
+      <p>Having both kinds of variability matters. Short, intense spikes and long, mild warm periods then happen independently, so a metric that tracks peak temperature and one that tracks accumulated heat can give different answers.</p>
+      <p>There is no long-term warming in this ocean. The test is about how metrics relate to harm, not about trends.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p class="eq">T(t) = T̄ + A·cos(2π(d − 45)/365) + ε<sub>slow</sub>(t) + ε<sub>fast</sub>(t)</p>
+        <p class="eq">ε<sub>i</sub>(t) = φ<sub>i</sub>·ε<sub>i</sub>(t−1) + σ<sub>i</sub>·√(1 − φ<sub>i</sub>²)·z(t), &nbsp; φ<sub>i</sub> = exp(−1/τ<sub>i</sub>), &nbsp; z ~ N(0,1)</p>
+        <p>T̄ is the mean temperature, A the seasonal amplitude and d the day of the year; the warmest day is day 45 (mid-February, as in the Southern Hemisphere). Each kind of variability is red noise: part of each day's anomaly carries over from the day before, so spells persist. σ sets the size of the anomalies and τ how long a typical spell lasts.</p>
+        <p>Current setting: T̄ = <span data-p="Tbar"></span> °C, A = <span data-p="A"></span> °C; slow anomalies σ = <span data-p="sigSlow"></span> °C, τ = <span data-p="tauSlow"></span> days; fast anomalies σ = <span data-p="sigFast"></span> °C, τ = <span data-p="tauFast"></span> days. The record is 500 years long, at daily resolution.</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="row"><span class="lab">Ocean setting</span><div class="seg" id="climSeg2"></div></div>
+      <p class="lab" id="climNote2"></p>
+      <div class="row">
+        <label><input type="checkbox" id="ocSeason" checked> Seasonal cycle</label>
+        <label><input type="checkbox" id="ocSlow" checked> Slow spells</label>
+        <label><input type="checkbox" id="ocFast" checked> Fast spikes</label>
+        <button class="btn" id="ocPlay">Build it up step by step</button>
+      </div>
+      <div class="fig"><canvas id="cvOcean" role="img" aria-label="Simulated temperature built from a seasonal cycle, slow spells and fast spikes"></canvas>
+        <p class="cap" id="ocCap">Three years of the simulated record. Untick a part to see what it contributes.</p></div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="3" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 3 of 6</p>
+      <h2>An organism with a limit and a memory</h2>
+      <p>Each simulated organism has an upper thermal limit. Water warmer than the limit causes heat stress. Stress builds up as damage, which the organism repairs over time. The next step covers what damage does to the population.</p>
+      <p>Two properties decide what kind of heat is dangerous:</p>
+      <ul>
+        <li><b>What the limit follows (its seasonality).</b> A fixed limit sits just above the usual summer maximum all year, so only summer heat can exceed it. A seasonal limit sits just above the usual temperature for the time of year, so an unusually warm winter can be harmful too. Move the slider to design a limit that sits between these two extremes.</li>
+        <li><b>How long damage lasts.</b> Damage builds up while temperature is above the thermal limit (the shaded periods). If repair takes a day or two, only intense spikes matter. If repair takes months, heat accumulates: what counts is the total, and weeks of mild excess can do as much harm as a short extreme spike.</li>
+      </ul>
+      <p>Try both sliders. The first changes whether the organism's limit is closer to a fixed or a seasonal limit. The second changes which kind of event does the damage.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p class="eq">L(t) = (1 − w)·MMM + w·T<sub>clim</sub>(t) + ΔL</p>
+        <p>The limit L sits ΔL above a reference temperature. MMM is the mean of the warmest month and T<sub>clim</sub>(t) the usual temperature for the day of the year. The weight w is the limit seasonality: it runs from 0 (fixed limit) to 1 (limit follows the seasons).</p>
+        <p class="eq">E(t) = max(T(t) − L(t), 0)</p>
+        <p class="eq">D(t) = D(t−1)·e<sup>−1/τ</sup> + E(t)</p>
+        <p>Heat stress E is how far temperature is above the limit. Damage D adds each day's stress and decays with the repair timescale τ. It is measured in °C·days.</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="fig">
+        <div class="sl"><div class="top"><label for="dW">Limit seasonality: what the limit follows</label><output id="dWo"></output></div>
+          <input type="range" id="dW" min="0" max="1" step="0.05" value="0"><div class="ends"><span>0%: fixed at the summer maximum</span><span>100%: follows the seasons</span></div></div>
+        <canvas id="cvDemoYear" role="img" aria-label="The organism's thermal limit through one year of temperature"></canvas>
+        <p class="cap">One year of temperature. Shading shows heat stress: temperature above the organism's limit.</p>
+      </div>
+      <div class="fig">
+        <div class="sl"><div class="top"><label for="dTau">How long damage lasts (repair time)</label><output id="dTauo"></output></div>
+          <input type="range" id="dTau" min="0" max="100" step="1" value="50"><div class="ends"><span>1 day</span><span>120 days</span></div></div>
+        <canvas id="cvDemoPulse" role="img" aria-label="Damage caused by three test events for the chosen repair time"></canvas>
+        <p class="cap" id="demoPulseCap"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="4" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 4 of 6</p>
+      <h2>From damage to deaths</h2>
+      <p>Damage matters once it nears what the organism can tolerate. Well below that level almost nothing dies. Around it, the daily death rate rises steeply.</p>
+      <p>The population shrinks while deaths outpace growth. Once the heat has passed and the damage is repaired, it regrows towards its maximum, quickly at first and then more slowly. A severe event can take years to recover from.</p>
+      <p>A 30-day period counts as <b>harmful</b> if heat kills at least 5% of the population. The record of harm comes from the organism alone, and it is the truth the metrics are tested against.</p>
+      <p>To keep the comparison fair, each organism's tolerance is set so that damage passes it in about one year in six. Every organism is then harmed about equally often, and differences in results reflect how it responds to heat, not how sensitive it is.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p class="eq">m(t) = m<sub>max</sub>·x / (1 + x), &nbsp; x = (D(t)/D<sub>c</sub>)⁴</p>
+        <p>The daily death rate m is half its maximum m<sub>max</sub> when damage D equals the tolerance D<sub>c</sub>. The power of 4 makes the response sharp without an instant switch from fine to dying. D<sub>c</sub> is the 5/6 quantile of the yearly maximum of damage, from a run with no mortality.</p>
+        <p class="eq">N(t) = N(t−1) + r·N(t−1)·(1 − N(t−1)/K) − m(t)·N(t−1)</p>
+        <p>The population N grows logistically towards a carrying capacity K = 100, at r = 1.5 per year applied daily, and is reduced by heat mortality. It cannot fall below 0.01, which stands for a small refuge or a supply of recruits from elsewhere.</p>
+        <p class="eq">Σ m(t)·N(t−1) over the period ≥ 0.05 × N(start of period)</p>
+        <p>A 30-day period is harmful when this holds. The first year is excluded so the population can settle.</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="row"><span class="lab">Organism</span><div class="seg" id="hOrg"></div></div>
+      <div class="fig"><canvas id="cvMort" role="img" aria-label="Daily death rate as a function of damage relative to tolerance"></canvas>
+        <p class="cap">The death rate rises steeply as damage passes what the organism can tolerate.</p></div>
+      <div class="fig"><canvas id="cvHarm" role="img" aria-label="Four years of damage, population and the periods classed as harmful"></canvas>
+        <p class="cap">Four years of the record. Damage above the dashed line causes deaths, the population falls and then recovers. Dark bars mark the 30-day periods classed as harmful.</p></div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="5" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 5 of 6</p>
+      <h2>Three ways to raise the alarm</h2>
+      <ul>
+        <li><span class="sw" style="background:var(--mhw)"></span><b>MHW</b>: a marine heatwave as defined by Hobday et al. (2016). Five or more days above a threshold that follows the seasons. It asks: is it unusually warm for the time of year?</li>
+        <li><span class="sw" style="background:var(--dhw)"></span><b>DHW≥4</b>: Degree Heating Weeks. Heat more than 1 °C above the usual summer maximum, added up over 12 weeks, with an alert at 4 °C-weeks or more. It asks: how much summer heat has built up?</li>
+        <li><span class="sw" style="background:var(--abs)"></span><b>MMM+1</b>: a fixed daily threshold. An alert on any day warmer than the usual summer maximum plus 1 °C. The summer maximum is measured by the MMM, the maximum monthly mean: the usual temperature of the warmest month. It asks: is it hot today?</li>
+      </ul>
+      <p>Each metric carries an assumption about what harms an organism. The MHW assumes that what matters is warmth that is unusual for the season. DHW≥4 and MMM+1 assume only heat above a fixed summer level matters, and they differ in how long that heat is remembered.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p><b>MHW.</b> The threshold is the 90th percentile of temperature in an 11-day window centred on each day of the year, smoothed with a 31-day running mean. Events last at least 5 days and gaps of 2 days or less are joined. These are the defaults of Hobday et al. (2016). The alert is on whenever an MHW is occurring.</p>
+        <p><b>DHW.</b> Following the NOAA Coral Reef Watch approach: on each day more than 1 °C above the MMM, the full excess above the MMM is added. The values are summed over the previous 84 days and divided by 7.</p>
+        <p><b>MMM+1.</b> The same level DHW uses, with no memory.</p>
+        <p>As in practice, the climatology, percentile and MMM are estimated from the first 30 years of the record. The organisms respond to the true seasonal cycle, so the estimated MMM differs slightly from the one that sets their limit (here <span id="mmmEst"></span> °C against <span id="mmmTrue"></span> °C).</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="fig"><canvas id="cvMet" role="img" aria-label="The three heat metrics calculated from the same three years of temperature"></canvas>
+        <div class="key"><span><i class="ln" style="border-color:var(--ink)"></i>Temperature</span><span><i class="ln dash" style="border-color:var(--mhw)"></i>MHW threshold</span><span><i class="ln dot" style="border-color:var(--abs)"></i>MMM + 1 °C</span><span><i class="ln" style="border-color:var(--dhw)"></i>DHW</span></div>
+        <p class="cap">The same three years as in step 1. Note the MHW alerts in the cooler months, when the other two metrics stay silent.</p></div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="6" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 6 of 6</p>
+      <h2>Scoring the alarms</h2>
+      <p>The record is cut into 30-day periods. Periods of harm, when heat kills at least 5% of the population, are shown as bars in the "Harm" row of the chart. Heat comes before deaths, so an alert counts if it falls in the period or in the 30 days before it. Each period is then one of four outcomes:</p>
+      <ul>
+        <li><span class="sw" style="background:var(--hit)"></span><b>Hit</b>: harm, and an alert.</li>
+        <li><span class="sw" style="background:var(--miss)"></span><b>Miss</b>: harm, but no alert.</li>
+        <li><span class="sw" style="background:var(--fa)"></span><b>False alarm</b>: an alert, but no harm.</li>
+        <li><span class="sw" style="background:var(--soft);border:1px solid var(--line)"></span><b>Correct negative</b>: no alert and no harm.</li>
+      </ul>
+      <p>A useful metric catches most harmful periods without crying wolf. The explorer reports both for each metric: first for the organism you build, then across a whole map of organisms.</p>
+      <p class="note"><b>What this model is, and is not.</b> The three preset organisms were chosen to match the three metrics. The model shows how the match between a metric and an organism's response decides how useful the metric is. It is not evidence about any real species. In the explorer you can build organisms between and beyond the presets and see where each metric works.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p>The 30-day lead window allows for the delay between heat and deaths. Much longer windows would blur the difference between metrics, because the hottest day in a long window becomes a good stand-in for the heat accumulated over it.</p>
+        <p>The alert levels are the standard ones: any MHW, a DHW of 4 °C-weeks or more, and any day above MMM + 1 °C.</p>
+        <p>Results vary a little from one random record to the next; the ranking of metrics for the three presets does not.</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="row"><span class="lab">Organism</span><div class="seg" id="sOrg"></div></div>
+      <div class="row"><span class="lab">Metric</span><div class="seg" id="sMet"></div></div>
+      <div class="fig"><canvas id="cvScore" role="img" aria-label="Periods of harm compared with one metric's alerts, classified as hits, misses and false alarms"></canvas>
+        <p class="cap">Three years of the record. Over all 500 years:</p>
+        <div class="scroll" id="sTable" style="margin-top:8px"></div></div>
+    </div>
+  </div>
+
+  <div class="stepnav">
+    <button class="btn" id="stepBack">Back</button>
+    <button class="btn primary" id="stepNext">Next</button>
+    <span class="sp"></span>
+    <button class="btn quiet" id="skip">Skip to the explorer</button>
+  </div>
+</section>
+
+<!-- ================= EXPLORER ================= -->
+<section id="viewExplorer" aria-label="Explorer" hidden>
+  <div class="bar">
+    <span class="lab">Ocean setting</span>
+    <div class="seg" id="climSeg"></div>
+    <button class="btn" id="reseed">New random record</button>
+    <span class="lab" id="recInfo"></span>
+    <span style="flex:1"></span>
+    <button class="btn quiet" id="reset">Reset to paper defaults</button>
+    <button class="btn quiet" id="toExplainer">How the model works</button>
+    <p class="lab" id="climNote" style="flex-basis:100%"></p>
+  </div>
+
+  <div class="work" id="w1">
+    <header><span class="num">1</span><h2>Build an organism</h2></header>
+    <p class="lead">Start from a preset or set the two properties yourself. The figures show what your choices mean before any metric is involved.</p>
+    <div class="build">
+      <div class="ctl">
+        <div class="orgs" id="orgs"></div>
+        <div class="sl"><div class="top"><label for="oW">Limit seasonality: what the limit follows</label><output id="oWo"></output></div>
+          <input type="range" id="oW" min="0" max="1" step="0.05"><div class="ends"><span>0%: fixed at the summer maximum</span><span>100%: follows the seasons</span></div></div>
+        <div class="sl"><div class="top"><label for="oTau">How long damage lasts (repair time)</label><output id="oTauo"></output></div>
+          <input type="range" id="oTau" min="0" max="100" step="1"><div class="ends"><span>1 day</span><span>120 days</span></div></div>
+        <div class="sl"><div class="top"><label for="oDL">How far the limit sits above normal</label><output id="oDLo"></output></div>
+          <input type="range" id="oDL" min="0.5" max="2" step="0.1"><div class="ends"><span>0.5 °C</span><span>2 °C</span></div></div>
+        <div class="say" id="say"></div>
+        <details class="tech"><summary>Advanced settings</summary><div class="adv">
+          <div class="sl"><div class="top"><label for="aM">Maximum death rate</label><output id="aMo"></output></div>
+            <input type="range" id="aM" min="0.01" max="0.6" step="0.01"><label style="font-weight:400;font-size:.85rem"><input type="checkbox" id="aMman"> Set by hand (otherwise it follows the repair time)</label></div>
+          <div class="sl"><div class="top"><label for="aR">Population growth rate</label><output id="aRo"></output></div>
+            <input type="range" id="aR" min="0.25" max="4" step="0.25"></div>
+          <div class="sl"><div class="top"><label for="aRet">Damage passes tolerance about once every</label><output id="aReto"></output></div>
+            <input type="range" id="aRet" min="2" max="20" step="1"></div>
+          <div class="sl"><div class="top"><label for="aFrac">A period is harmful if heat kills at least</label><output id="aFraco"></output></div>
+            <input type="range" id="aFrac" min="0.01" max="0.3" step="0.01"></div>
+          <div class="sl"><div class="top"><label for="aLead">An alert counts if it comes up to</label><output id="aLeado"></output></div>
+            <input type="range" id="aLead" min="0" max="90" step="15"></div>
+        </div></details>
+      </div>
+      <div class="two">
+        <div class="fig"><h3>Where its limit sits through the year</h3>
+          <canvas id="cvYear" role="img" aria-label="The organism's thermal limit compared with the usual range of temperature and the metric thresholds through the year"></canvas>
+          <div class="key"><span><i style="background:var(--soft);border:1px solid var(--line)"></i>Usual range of temperature (5th to 95th percentile)</span><span><i class="ln" style="border-color:var(--org)"></i>Organism's limit</span><span><i class="ln dash" style="border-color:var(--mhw)"></i>MHW threshold</span><span><i class="ln dot" style="border-color:var(--abs)"></i>MMM + 1 °C (the level used by DHW≥4 and MMM+1)</span></div></div>
+        <div class="fig"><h3>What kind of heat harms it</h3>
+          <canvas id="cvPulse" role="img" aria-label="Damage caused by three test events for this organism"></canvas>
+          <p class="cap" id="pulseCap"></p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="work" id="w2">
+    <header><span class="num">2</span><h2>Hits and misses</h2></header>
+    <p class="lead">How does each metric perform in terms of hits, misses and false alarms for the organism you built above?</p>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" id="tsPrev" aria-label="Earlier">◀ Earlier</button><button class="btn" id="tsNext" aria-label="Later">Later ▶</button>
+      <label class="lab" for="span">Show</label><select id="span"><option value="1">1 year</option><option value="2">2 years</option><option value="4" selected>4 years</option><option value="10">10 years</option></select>
+      <label class="lab" for="ghost">Compare with</label><select id="ghost"><option value="none">nothing</option></select>
+      <label class="lab"><input type="checkbox" id="showThr" checked> Show metric thresholds</label>
+      <span class="lab" id="tsWhere"></span>
+    </div>
+    <div class="fig rel"><canvas id="cvTS" tabindex="0" role="img" aria-label="Temperature, damage, population, harm and metric alerts through time"></canvas><div class="tip" id="tsTip" hidden></div>
+      <div class="key"><span><i class="ln" style="border-color:var(--ink)"></i>Temperature</span><span><i class="ln" style="border-color:var(--org)"></i>Organism's limit</span><span><i style="background:var(--org);opacity:.35"></i>Heat stress</span><span><i style="background:var(--hit)"></i>Hit</span><span><i style="background:var(--miss)"></i>Miss</span><span><i style="background:var(--fa)"></i>False alarm</span></div>
+      <p class="cap" id="tsCap"></p></div>
+  </div>
+
+  <div class="work" id="w3">
+    <header><span class="num">3</span><h2>Summary statistics of hits and misses</h2></header>
+    <p class="lead">Totals over the whole 500-year record, at each metric's standard alert level.</p>
+    <div class="key" style="margin:0 0 12px"><span><i style="background:var(--hit)"></i>Hit: harm, and an alert</span><span><i style="background:var(--miss)"></i>Miss: harm, but no alert</span><span><i style="background:var(--fa)"></i>False alarm: an alert, but no harm</span><span><i style="background:var(--soft);border:1px solid var(--line)"></i>Correct negative: neither</span></div>
+    <p class="verdict" id="verdict" hidden></p>
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <div class="work" id="w4">
+    <header><span class="num">4</span><h2>Skill map: where does each metric work?</h2></header>
+    <p class="lead">Every cell represents a different organism, with a different combination of repair time and limit seasonality (from a fixed limit to one that fully follows the seasons). The three presets and your organism are marked.</p>
+    <p class="lead">The two views use the same statistics as section 3. A metric is useful where it catches most harmful periods and few of its alerts are false alarms.</p>
+    <div class="row" style="margin-bottom:10px"><span class="lab">Show</span><div class="seg" id="mapSeg"></div><span class="lab" id="mapBusy"></span></div>
+    <div class="say" id="mapSay" style="margin-bottom:12px"></div>
+    <div class="maps">
+      <div class="fig rel"><h3 id="mapT_mhw"></h3><canvas id="cvMap_mhw" class="cvmap" role="img" aria-label="Skill of one metric for organisms with different limit seasonality and repair times"></canvas><div class="tip" id="mapTip_mhw" hidden></div></div>
+      <div class="fig rel"><h3 id="mapT_dhw"></h3><canvas id="cvMap_dhw" class="cvmap" role="img" aria-label="Skill of one metric for organisms with different limit seasonality and repair times"></canvas><div class="tip" id="mapTip_dhw" hidden></div></div>
+      <div class="fig rel"><h3 id="mapT_abs"></h3><canvas id="cvMap_abs" class="cvmap" role="img" aria-label="Skill of one metric for organisms with different limit seasonality and repair times"></canvas><div class="tip" id="mapTip_abs" hidden></div></div>
+    </div>
+    <div class="key"><span><b>S</b>&nbsp; Spike-sensitive</span><span><b>A</b>&nbsp; Accumulator</span><span><b>M</b>&nbsp; Seasonally matched</span><span><i style="background:transparent;border:2.5px solid var(--org);border-radius:50%;width:12px;height:12px;vertical-align:-2px"></i>Your organism</span><span>Vertical axis: repair time (days). Horizontal axis: limit seasonality.</span></div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <p><b>About.</b> Companion to Sen Gupta et al., <i>Linking marine heatwave definitions to scientific purpose</i> (manuscript in preparation). The model is an illustration: the organisms are idealised and the ocean is synthetic.</p>
+  <p>All calculations run in your browser. With the paper-default ocean and record 1, the preset results are the same every time the page loads. Version 0.9, December 2026. Citation and archive link to be added on publication.</p>
+</div></footer>
+
+<script>
+// ===== Model =====
+// Same equations as thermal_model.py (the Python reference used for the paper's supplement).
+// Given the same temperature series the two give identical results.
+const DPY = 365, PEAK = 45, K = 100, BLOCK = 30;
+
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(seed) { const r = mulberry32(seed); let sp = null; return () => { if (sp !== null) { const s = sp; sp = null; return s; } let u = 0; while (u === 0) u = r(); const v = r(), m = Math.sqrt(-2 * Math.log(u)); sp = m * Math.sin(2 * Math.PI * v); return m * Math.cos(2 * Math.PI * v); }; }
+const seasonal = (d, c) => c.Tbar + c.A * Math.cos(2 * Math.PI * (d - PEAK) / DPY);
+
+// Eq. 2: red noise with standard deviation sigma and memory tau (days)
+function redNoise(n, sigma, tau, g) {
+  const phi = Math.exp(-1 / tau), inn = sigma * Math.sqrt(1 - phi * phi), e = new Float64Array(n);
+  e[0] = sigma * g();
+  for (let i = 1; i < n; i++) e[i] = phi * e[i - 1] + inn * g();
+  return e;
+}
+// Eq. 1: seasonal cycle + slow anomalies + fast anomalies. Returns the parts as well as the sum.
+function makeSST(years, c, seed) {
+  const n = years * DPY, g = gauss(seed);
+  const slow = redNoise(n, c.sigSlow, c.tauSlow, g), fast = redNoise(n, c.sigFast, c.tauFast, g), T = new Float64Array(n);
+  for (let i = 0; i < n; i++) T[i] = seasonal(i % DPY, c) + slow[i] + fast[i];
+  return { T, slow, fast };
+}
+function monthlyMax(clim) {
+  let M = -Infinity;
+  for (let m = 0; m < 12; m++) { const a = Math.round(m * DPY / 12), b = Math.round((m + 1) * DPY / 12); let s = 0; for (let d = a; d < b; d++) s += clim[d]; M = Math.max(M, s / (b - a)); }
+  return M;
+}
+function pct(sorted, q) { const p = (sorted.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p); return sorted[lo] + (sorted[hi] - sorted[lo]) * (p - lo); }
+function smooth(a, w) { const n = a.length, h = w >> 1, o = new Float64Array(n); for (let i = 0; i < n; i++) { let s = 0; for (let k = -h; k <= h; k++) s += a[(i + k + n) % n]; o[i] = s / (2 * h + 1); } return o; }
+
+// The three heat metrics, all estimated from the first 30 years as they would be in practice.
+function metrics(T, baseYears = 30) {
+  const n = T.length, nb = Math.min(baseYears, n / DPY);
+  const cr = new Float64Array(DPY), pr = new Float64Array(DPY), buf = [];
+  for (let d = 0; d < DPY; d++) {
+    buf.length = 0;
+    for (let y = 0; y < nb; y++) for (let k = -5; k <= 5; k++) buf.push(T[y * DPY + ((d + k + DPY) % DPY)]);
+    let s = 0; for (const v of buf) s += v; cr[d] = s / buf.length;
+    buf.sort((a, b) => a - b); pr[d] = pct(buf, 0.9);
+  }
+  const clim = smooth(cr, 31), thr = smooth(pr, 31), MMM = monthlyMax(clim);
+  // Hobday et al. (2016): 5 or more days above the threshold, gaps of 2 days or less joined
+  const ev = []; let i = 0;
+  while (i < n) { if (T[i] > thr[i % DPY]) { let j = i; while (j < n && T[j] > thr[j % DPY]) j++; if (j - i >= 5) ev.push([i, j - 1]); i = j; } else i++; }
+  const events = [];
+  for (const e of ev) { const L = events[events.length - 1]; if (L && e[0] - L[1] - 1 <= 2) L[1] = e[1]; else events.push([e[0], e[1]]); }
+  const cat = new Float64Array(n);
+  for (const [a, b] of events) for (let k = a; k <= b; k++) { const d = k % DPY; cat[k] = Math.max(1, (T[k] - clim[d]) / (thr[d] - clim[d])); }
+  // Degree Heating Weeks: 12-week sum of HotSpots of 1 degree C or more above the MMM, divided by 7
+  const dhw = new Float64Array(n), hs = new Float64Array(n); let acc = 0;
+  for (let k = 0; k < n; k++) { const h = T[k] - MMM; hs[k] = h >= 1 ? h / 7 : 0; acc += hs[k]; if (k >= 84) acc -= hs[k - 84]; dhw[k] = Math.max(0, acc); }
+  return { clim, thr, MMM, events, mhw: cat, dhw, abs: T };
+}
+
+// True seasonal climatology and warmest-month mean (the organism's reference temperatures)
+function trueClim(c) { const climT = new Float64Array(DPY); for (let d = 0; d < DPY; d++) climT[d] = seasonal(d, c); return { climT, MMMt: monthlyMax(climT) }; }
+// Eq. 3: thermal limit for each day of the year
+function limitCurve(c, o) { const { climT, MMMt } = trueClim(c), L = new Float64Array(DPY); for (let d = 0; d < DPY; d++) L[d] = (1 - o.w) * MMMt + o.w * climT[d] + o.dL; return L; }
+// Eqs 4-5: heat stress and damage
+function damageSeries(T, c, o, out) {
+  const n = T.length, L = limitCurve(c, o), D = out || new Float64Array(n), dec = Math.exp(-1 / o.tau); let d = 0;
+  for (let i = 0; i < n; i++) { const e = T[i] - L[i % DPY]; d = d * dec + (e > 0 ? e : 0); D[i] = d; }
+  return D;
+}
+// Tolerance: the damage level exceeded in about one year in `ret`
+function calibrateDc(D, years, ret = 6) {
+  const ym = [];
+  for (let y = 1; y < years; y++) { let m = 0; const a = y * DPY; for (let k = 0; k < DPY; k++) if (D[a + k] > m) m = D[a + k]; ym.push(m); }
+  ym.sort((a, b) => a - b);
+  return Math.max(pct(ym, 1 - 1 / ret), 0.05);
+}
+// Eqs 6-7: mortality and population
+function mortPop(D, o, Dc, M, N) {
+  const n = D.length, r = o.r / DPY; let p = K;
+  M = M || new Float64Array(n); N = N || new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const q = D[i] / Dc, q2 = q * q, x = q2 * q2, m = o.mmax * x / (1 + x); M[i] = m;
+    p = p + r * p * (1 - p / K) - m * p; if (p < 0.01) p = 0.01; N[i] = p;
+  }
+  return { M, N };
+}
+function blockStarts(n) { const s = []; for (let b = DPY; b + BLOCK <= n; b += BLOCK) s.push(b); return s; }
+// Eq. 8: a 30-day block is harmful if heat deaths remove at least `frac` of the population present at its start
+function harmBlocks(M, N, starts, frac = 0.05) {
+  const obs = new Uint8Array(starts.length);
+  for (let b = 0; b < starts.length; b++) { const s = starts[b]; let dead = 0; for (let t = s; t < s + BLOCK; t++) dead += M[t] * N[t - 1]; obs[b] = dead / N[s - 1] >= frac ? 1 : 0; }
+  return obs;
+}
+// Highest value of each metric in a block or in the `lead` days before it, plus the block order by score (for AUC)
+function blockScores(met, starts, lead) {
+  const out = {};
+  for (const m of ["mhw", "dhw", "abs"]) {
+    const x = met[m], sc = new Float64Array(starts.length);
+    for (let b = 0; b < starts.length; b++) { const s = starts[b]; let a = -Infinity; for (let k = Math.max(0, s - lead); k < s + BLOCK; k++) if (x[k] > a) a = x[k]; sc[b] = a; }
+    const order = Array.from(sc, (v, i) => i).sort((a, b) => sc[b] - sc[a]);
+    out[m] = { sc, order };
+  }
+  return out;
+}
+function contingency(obs, sc, thr) {
+  let h = 0, m = 0, f = 0, c = 0;
+  for (let i = 0; i < obs.length; i++) { const p = sc[i] >= thr; if (obs[i] && p) h++; else if (obs[i]) m++; else if (p) f++; else c++; }
+  const n = obs.length;
+  return { h, m, f, c, n, pod: h + m ? h / (h + m) : NaN, pofd: f + c ? f / (f + c) : NaN, far: h + f ? f / (h + f) : NaN };
+}
+function roc(obs, s, wantPts) {
+  const { sc, order } = s; let P = 0; for (let i = 0; i < obs.length; i++) P += obs[i];
+  const Nn = obs.length - P; if (!P || !Nn) return { auc: NaN, pts: [[0, 0], [1, 1]] };
+  const pts = wantPts ? [[0, 0]] : null; let tp = 0, fp = 0, auc = 0, i = 0;
+  while (i < order.length) {
+    const v = sc[order[i]], ptp = tp, pfp = fp;
+    while (i < order.length && sc[order[i]] === v) { if (obs[order[i]]) tp++; else fp++; i++; }
+    auc += (fp - pfp) / Nn * (tp + ptp) / 2 / P; if (pts) pts.push([fp / Nn, tp / P]);
+  }
+  return { auc, pts };
+}
+// Default link between how fast damage is repaired and how fast the organism dies (fits the three presets)
+const mmaxFor = tau => Math.min(0.6, 0.75 * Math.pow(tau, -0.75));
+
+if (typeof module !== "undefined") module.exports = { DPY, K, BLOCK, makeSST, metrics, trueClim, limitCurve, damageSeries, calibrateDc, mortPop, blockStarts, harmBlocks, blockScores, contingency, roc, mmaxFor, seasonal, monthlyMax };
+
+// ===== Content =====
+const PRESETS = {
+  spike: { name: "Spike-sensitive", short: "Fixed limit, repairs in days", w: 0, tau: 1.5, mmax: 0.5, match: "abs" },
+  accumulator: { name: "Accumulator", short: "Fixed limit, repairs over months", w: 0, tau: 60, mmax: 0.03, match: "dhw" },
+  seasonal: { name: "Seasonally matched", short: "Seasonal limit, repairs in weeks", w: 1, tau: 10, mmax: 0.15, match: "mhw" },
+};
+const PK = Object.keys(PRESETS), MK = ["mhw", "dhw", "abs"];
+const MSHORT = { mhw: "MHW", dhw: "DHW≥4", abs: "MMM+1" };
+const MRULE = { mhw: "Alert during any marine heatwave", dhw: "Alert when Degree Heating Weeks reach 4 °C-weeks", abs: "Alert on any day above the maximum monthly mean + 1 °C" };
+const CLIMS = {
+  tropical: { name: "Tropical", Tbar: 28, A: 1.5, sigSlow: 0.5, tauSlow: 60, sigFast: 0.5, tauFast: 2 },
+  subtropical: { name: "Subtropical (paper default)", Tbar: 26, A: 2.5, sigSlow: 0.5, tauSlow: 60, sigFast: 0.8, tauFast: 2 },
+  temperate: { name: "Temperate", Tbar: 15, A: 5, sigSlow: 0.8, tauSlow: 60, sigFast: 1.0, tauFast: 2 },
+};
+const DEF = { climKey: "subtropical", seed: 1, years: 500, lead: 30, ret: 6, frac: 0.05 };
+const MAPW = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1], MAPT = [1, 1.5, 2.5, 4, 6, 10, 15, 25, 40, 60, 90, 120];
+const MON = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], MONL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MSTART = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+const EVENTS = [{ name: "2-day spike", sub: "4 °C over the limit", len: 2, amp: 4 }, { name: "10-day spell", sub: "0.8 °C over the limit", len: 10, amp: 0.8 }, { name: "40-day warm period", sub: "0.2 °C over the limit", len: 40, amp: 0.2 }];
+
+// ===== State =====
+const presetOrg = k => ({ w: PRESETS[k].w, tau: PRESETS[k].tau, mmax: PRESETS[k].mmax, r: 1.5, dL: 1, man: false });
+const S = { ...DEF, org: presetOrg("accumulator"), view: { start: 0, span: 4 }, focus: "dhw", ghost: "none", mark: -1, cursor: -1,
+  mapMode: "pod", stage: 1, hOrg: "accumulator", sOrg: "accumulator", sMet: "mhw", demo: { w: 0, tau: 10 }, oc: { season: true, slow: true, fast: true }, showThr: true };
+let BASE = null, CUR = null, PRE = {}, MAP = null, DEMO = null, mapJob = 0, TSL = null, MAPL = {}, COL = {};
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmtTau = t => t < 10 ? (Math.round(t * 10) / 10) + "" : Math.round(t) + "";
+const tauFromSlider = v => { const t = Math.exp(v / 100 * Math.log(120)); return t < 10 ? Math.round(t * 10) / 10 : Math.round(t); };
+const sliderFromTau = t => Math.round(100 * Math.log(t) / Math.log(120));
+const seasTxt = w => w === 0 ? "0% (fixed)" : w === 1 ? "100% (seasonal)" : Math.round(w * 100) + "%";
+const pc = v => isNaN(v) ? "–" : Math.round(v * 100) + "%";
+const f2 = v => isNaN(v) ? "–" : v.toFixed(2);
+const inTen = v => { if (isNaN(v)) return "–"; const k = Math.round(v * 10); return k <= 0 ? (v > 0.005 ? "fewer than 1 in 10" : "none") : k >= 10 ? (v < 0.995 ? "nearly all" : "all") : k + " in 10"; };
+const offSeason = d => { let x = Math.abs((d % DPY) - PEAK); if (x > DPY / 2) x = DPY - x; return x > 45; };
+const presetKey = o => PK.find(k => Math.abs(PRESETS[k].w - o.w) < 1e-6 && Math.abs(PRESETS[k].tau - o.tau) < 1e-6 && Math.abs(PRESETS[k].mmax - o.mmax) < 1e-6 && o.dL === 1 && o.r === 1.5) || null;
+const orgName = o => { const k = presetKey(o); return k ? PRESETS[k].name : "Your organism"; };
+const dateOf = i => { const y = Math.floor(i / DPY) + 1, d = i % DPY; let m = 11; for (let k = 0; k < 12; k++) if (d < MSTART[k + 1]) { m = k; break; } return { y, m, day: d - MSTART[m] + 1 }; };
+
+// ===== Compute =====
+function computeBase() {
+  const c = CLIMS[S.climKey], { T, slow, fast } = makeSST(S.years, c, S.seed), met = metrics(T), starts = blockStarts(T.length);
+  const lo = new Float64Array(DPY), hi = new Float64Array(DPY), buf = new Float64Array(100);
+  for (let d = 0; d < DPY; d++) { for (let y = 0; y < 100; y++) buf[y] = T[y * DPY + d]; const s = Array.from(buf).sort((a, b) => a - b); lo[d] = pct(s, 0.05); hi[d] = pct(s, 0.95); }
+  BASE = { c, T, slow, fast, met, starts, thr: { mhw: 1, dhw: 4, abs: met.MMM + 1 }, tc: trueClim(c), lo: smooth(lo, 15), hi: smooth(hi, 15) };
+  computeScores();
+}
+function computeScores() {
+  BASE.scores = blockScores(BASE.met, BASE.starts, S.lead); BASE.pred = {};
+  for (const m of MK) { const sc = BASE.scores[m].sc, p = new Uint8Array(sc.length); for (let i = 0; i < sc.length; i++) p[i] = sc[i] >= BASE.thr[m] ? 1 : 0; BASE.pred[m] = p; }
+}
+function evalOrg(o) {
+  const { T, c, starts } = BASE, D = damageSeries(T, c, o), Dc = calibrateDc(D, S.years, S.ret), { M, N } = mortPop(D, o, Dc), obs = harmBlocks(M, N, starts, S.frac);
+  const ct = {}, rc = {}, off = {};
+  let nh = 0, nhOff = 0; for (let b = 0; b < obs.length; b++) if (obs[b]) { nh++; if (offSeason(starts[b] + 15)) nhOff++; }
+  for (const m of MK) {
+    ct[m] = contingency(obs, BASE.scores[m].sc, BASE.thr[m]); rc[m] = roc(obs, BASE.scores[m], true);
+    let fa = 0, faOff = 0, mi = 0, miOff = 0; const p = BASE.pred[m];
+    for (let b = 0; b < obs.length; b++) { const os = offSeason(starts[b] + 15); if (!obs[b] && p[b]) { fa++; if (os) faOff++; } else if (obs[b] && !p[b]) { mi++; if (os) miOff++; } }
+    off[m] = { fa, faOff, mi, miOff };
+  }
+  return { o: { ...o }, L: limitCurve(c, o), D, Dc, M, N, obs, ct, rc, off, harm: nh / obs.length, harmOff: nh ? nhOff / nh : NaN };
+}
+function computePresets() { PRE = {}; for (const k of PK) PRE[k] = evalOrg(presetOrg(k)); pickWindow(); }
+function computeCur() { const k = presetKey(S.org); CUR = k ? PRE[k] : evalOrg(S.org); }
+function computeDemo() { const o = { w: S.demo.w, tau: S.demo.tau, dL: 1, mmax: mmaxFor(S.demo.tau), r: 1.5 }, D = damageSeries(BASE.T, BASE.c, o); DEMO = { o, L: limitCurve(BASE.c, o), Dc: calibrateDc(D, S.years, S.ret) }; }
+// A three-year window in which every preset is harmed at least once and an MHW occurs in the cool season
+function pickWindow() {
+  const { starts, met } = BASE; let best = 40;
+  for (let y = 31; y < 300; y++) {
+    const a = y * DPY, b = a + 3 * DPY; let ok = true;
+    for (const k of PK) { let any = false; const pm = BASE.pred[PRESETS[k].match]; for (let i = 0; i < starts.length; i++) if (starts[i] >= a + 30 && starts[i] < b - 60 && PRE[k].obs[i] && pm[i]) { any = true; break; } if (!any) { ok = false; break; } }
+    if (!ok) continue;
+    let cool = false; for (let i = a; i < b; i++) if (met.mhw[i] > 0 && Math.abs((i % DPY) - PEAK - DPY / 2) < 60) { cool = true; break; }
+    if (cool) { best = y; break; }
+  }
+  BASE.demoStart = best * DPY;
+}
+function scheduleMap() {
+  const job = ++mapJob, n = BASE.T.length, D = new Float64Array(n), M = new Float64Array(n), N = new Float64Array(n);
+  MAP = { cells: [], done: false }; let j = 0; $("mapBusy").textContent = "Calculating…";
+  const step = () => {
+    if (job !== mapJob) return;
+    const tau = MAPT[j], row = [];
+    for (const w of MAPW) {
+      const o = { w, tau, dL: S.org.dL, r: S.org.r, mmax: S.org.man ? S.org.mmax : mmaxFor(tau) };
+      damageSeries(BASE.T, BASE.c, o, D); const Dc = calibrateDc(D, S.years, S.ret); mortPop(D, o, Dc, M, N);
+      const obs = harmBlocks(M, N, BASE.starts, S.frac), a = {}; for (const m of MK) { const c = contingency(obs, BASE.scores[m].sc, BASE.thr[m]); a[m] = { pod: c.pod, far: c.far }; }
+      row.push(a);
+    }
+    MAP.cells.push(row); j++;
+    if (j < MAPT.length) { if (!$("viewExplorer").hidden) drawMap(); setTimeout(step, 0); } else { MAP.done = true; $("mapBusy").textContent = ""; if (!$("viewExplorer").hidden) { drawMap(); renderMapSay(); } }
+  };
+  setTimeout(step, 40);
+}
+let mapTimer = 0; const scheduleMapSoon = () => { clearTimeout(mapTimer); mapJob++; $("mapBusy").textContent = "Calculating…"; mapTimer = setTimeout(scheduleMap, 300); };
+
+// ===== Drawing helpers =====
+function readCols() { const cs = getComputedStyle(document.documentElement); for (const k of ["bg", "panel", "ink", "muted", "line", "accent", "mhw", "dhw", "abs", "org", "hit", "miss", "fa", "soft"]) COL[k] = cs.getPropertyValue("--" + k).trim(); COL.font = getComputedStyle(document.body).fontFamily; }
+function rgb(hex) { const h = hex.replace("#", ""), f = h.length === 3 ? h.split("").map(x => x + x).join("") : h; return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); }
+function mix(a, b, t) { const A = rgb(a), B = rgb(b); return "rgb(" + A.map((v, i) => Math.round(v * t + B[i] * (1 - t))).join(",") + ")"; }
+function lum(c) { const m = c.match(/\d+/g).map(Number); return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255; }
+function cv(id) {
+  const c = $(id), r = c.getBoundingClientRect(); if (r.width < 10 || r.height < 10) return null;
+  const dpr = window.devicePixelRatio || 1; c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height); g.font = "12px " + COL.font; g.lineJoin = "round";
+  return { g, w: r.width, h: r.height };
+}
+function ticks(lo, hi, n) { const s0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(s0))), f = s0 / mag, st = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, t = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) t.push(+v.toFixed(6)); return t; }
+function yAxis(g, b, yr, o = {}) {
+  const sy = v => b.y + b.h - (v - yr[0]) / (yr[1] - yr[0]) * b.h;
+  g.save(); g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle"; g.font = "11px " + COL.font;
+  for (const t of ticks(yr[0], yr[1], o.nt || 3)) { const y = Math.round(sy(t)) + 0.5; g.strokeStyle = COL.line; g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); g.stroke(); if (!o.nolab) { g.fillStyle = COL.muted; g.fillText(o.fmt ? o.fmt(t) : t, b.x - 6, y); } }
+  if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.font = "600 11px " + COL.font; g.fillStyle = COL.muted; g.fillText(o.title, b.x, b.y - 4); }
+  g.restore(); return sy;
+}
+function line(g, n, fx, fy, col, lw = 1.5, dash) { g.save(); g.strokeStyle = col; g.lineWidth = lw; if (dash) g.setLineDash(dash); g.beginPath(); for (let i = 0; i < n; i++) { const x = fx(i), y = fy(i); if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); g.restore(); }
+function clip(g, b, fn) { g.save(); g.beginPath(); g.rect(b.x, b.y - 1, b.w, b.h + 2); g.clip(); fn(); g.restore(); }
+function timeAxis(g, b, start, span, yBottom) {
+  const sx = i => b.x + (i - start) / span * b.w, years = span / DPY;
+  g.save(); g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.textBaseline = "top"; g.textAlign = "center";
+  for (let y = Math.ceil(start / DPY); y * DPY <= start + span; y++) { const x = Math.round(sx(y * DPY)) + 0.5; g.strokeStyle = COL.line; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, b.y); g.lineTo(x, yBottom); g.stroke(); }
+  g.setLineDash([]);
+  for (let y = Math.floor(start / DPY); y * DPY < start + span; y++) {
+    if (years <= 2.01 && b.w / years > 300) { for (let m = 0; m < 12; m++) { const i = y * DPY + (MSTART[m] + MSTART[m + 1]) / 2; if (i > start && i < start + span) g.fillText(MON[m], sx(i), yBottom + 3); } }
+    const mid = y * DPY + DPY / 2; if (mid > start && mid < start + span) g.fillText("Year " + (y + 1), sx(mid), yBottom + (years <= 2.01 && b.w / years > 300 ? 16 : 3));
+  }
+  g.restore(); return sx;
+}
+// One or more stacked panels over the same stretch of time. Returns the layout for hit-testing.
+function drawRecord(id, o) {
+  const k = cv(id); if (!k) return null; const { g, w, h } = k, { T, met, starts, thr } = BASE;
+  const hasRows = o.panels.some(p => p.t === "rows"), wide = w >= 620, ML = hasRows && wide ? 116 : 52, MR = 8, GAP = 20, RH = 17;
+  const fixed = o.panels.reduce((s, p) => s + (p.t === "rows" ? p.rows.length * RH + 2 : 0), 0), flex = o.panels.reduce((s, p) => s + (p.t === "rows" ? 0 : p.wt), 0);
+  const axisH = o.span / DPY <= 2.01 && (w - ML - MR) / (o.span / DPY) > 300 ? 32 : 18, avail = h - axisH - fixed - GAP * o.panels.length;
+  const start = o.start, span = o.span, end = Math.min(T.length, start + span), n = end - start, bx = { x: ML, w: w - ML - MR };
+  const sx = i => bx.x + (i - start) / span * bx.w, X = j => sx(start + j);
+  let y = GAP; const boxes = [];
+  for (const p of o.panels) { const ph = p.t === "rows" ? p.rows.length * RH + 2 : avail * p.wt / flex; boxes.push({ x: bx.x, w: bx.w, y, h: ph, p }); y += ph + GAP; }
+  const yBottom = y - GAP; timeAxis(g, { x: bx.x, w: bx.w, y: boxes[0].y }, start, span, yBottom);
+  if (o.mark >= 0) { const a = starts[o.mark]; if (a + BLOCK > start && a < end) { g.save(); g.fillStyle = COL.accent; g.globalAlpha = 0.12; g.fillRect(sx(a), boxes[0].y, BLOCK / span * bx.w, yBottom - boxes[0].y); g.globalAlpha = 1; g.strokeStyle = COL.accent; g.lineWidth = 1.5; g.strokeRect(sx(a), boxes[0].y, BLOCK / span * bx.w, yBottom - boxes[0].y); g.restore(); } }
+  for (const b of boxes) {
+    const p = b.p;
+    if (p.t === "temp") {
+      const series = p.series || T, L = o.res && p.limit ? o.res.L : null; let lo = Infinity, hi = -Infinity;
+      for (let i = start; i < end; i++) { const v = series[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (p.yr) { lo = p.yr[0]; hi = p.yr[1]; } else { if (L) { let lm = -Infinity; for (let d = 0; d < DPY; d++) lm = Math.max(lm, L[d]); if (lm < hi + 1.5) hi = Math.max(hi, lm); } lo -= 0.3; hi += 0.3; }
+      const sy = yAxis(g, b, [lo, hi], { title: p.title || "Temperature (°C)", nt: 4 });
+      clip(g, b, () => {
+        if (L && p.stress !== false) { g.fillStyle = COL.org; g.globalAlpha = 0.35; for (let j = 0; j < n; j++) { const i = start + j, l = L[i % DPY]; if (T[i] > l) g.fillRect(X(j) - 0.5, sy(T[i]), Math.max(1.2, bx.w / span + 0.6), sy(l) - sy(T[i])); } g.globalAlpha = 1; }
+        if (p.clim !== false) line(g, n, X, j => sy(BASE.tc.climT[(start + j) % DPY]), COL.muted, 1);
+        if (p.thr) { line(g, n, X, j => sy(met.thr[(start + j) % DPY]), COL.mhw, 1.3, [5, 3]); line(g, 2, j => bx.x + j * bx.w, () => sy(thr.abs), COL.abs, 1.5, [2, 3]); }
+        line(g, n, X, j => sy(series[start + j]), COL.ink, span > 6 * DPY ? 0.8 : 1.1);
+        if (L) line(g, n, X, j => sy(L[(start + j) % DPY]), COL.org, 2);
+      });
+    } else if (p.t === "damage") {
+      const R = o.res; let hi = 1.5; for (let i = start; i < end; i++) hi = Math.max(hi, R.D[i] / R.Dc * 1.05);
+      if (o.ghost) for (let i = start; i < end; i++) hi = Math.max(hi, o.ghost.D[i] / o.ghost.Dc * 1.05);
+      hi = Math.min(hi, 6); const sy = yAxis(g, b, [0, hi], { title: (wide ? "Damage, as a multiple of what the organism can tolerate" : "Damage ÷ tolerance") + (o.ghost ? "   (dashed: " + o.ghostName + ")" : ""), nt: 3 });
+      clip(g, b, () => {
+        line(g, 2, j => bx.x + j * bx.w, () => sy(1), COL.muted, 1, [4, 3]);
+        if (o.ghost) line(g, n, X, j => sy(o.ghost.D[start + j] / o.ghost.Dc), COL.muted, 1.2, [3, 2]);
+        g.fillStyle = COL.org; g.globalAlpha = 0.18; g.beginPath(); g.moveTo(X(0), sy(0)); for (let j = 0; j < n; j++) g.lineTo(X(j), sy(R.D[start + j] / R.Dc)); g.lineTo(X(n - 1), sy(0)); g.fill(); g.globalAlpha = 1;
+        line(g, n, X, j => sy(R.D[start + j] / R.Dc), COL.org, 1.5);
+      });
+    } else if (p.t === "pop") {
+      const R = o.res, sy = yAxis(g, b, [0, 100], { title: "Population (% of maximum)", nt: 2 });
+      clip(g, b, () => { g.fillStyle = COL.soft; g.beginPath(); g.moveTo(X(0), sy(0)); for (let j = 0; j < n; j++) g.lineTo(X(j), sy(R.N[start + j])); g.lineTo(X(n - 1), sy(0)); g.fill(); line(g, n, X, j => sy(R.N[start + j]), COL.ink, 1.3); });
+    } else if (p.t === "dhw") {
+      let hi = 5; for (let i = start; i < end; i++) hi = Math.max(hi, met.dhw[i] * 1.1);
+      const sy = yAxis(g, b, [0, hi], { title: "Degree Heating Weeks (°C-weeks); alert at 4", nt: 3 });
+      clip(g, b, () => { line(g, 2, j => bx.x + j * bx.w, () => sy(4), COL.dhw, 1, [4, 3]); line(g, n, X, j => sy(met.dhw[start + j]), COL.dhw, 1.8); });
+    } else if (p.t === "rows") {
+      p.rows.forEach((r, q) => {
+        const ry = b.y + q * RH, rh = RH - 4; g.fillStyle = COL.soft; g.fillRect(bx.x, ry, bx.w, rh);
+        g.save(); g.beginPath(); g.rect(bx.x, ry, bx.w, rh); g.clip();
+        if (r.k === "alert") { const x = met[r.m], t = r.m === "mhw" ? 0.5 : thr[r.m]; g.fillStyle = COL[r.m]; let a = -1; for (let i = start; i <= end; i++) { const on = i < end && x[i] >= t; if (on && a < 0) a = i; if (!on && a >= 0) { g.fillRect(sx(a), ry, Math.max(1.5, (i - a) / span * bx.w), rh); a = -1; } } }
+        else for (let q2 = 0; q2 < starts.length; q2++) { const a = starts[q2]; if (a + BLOCK <= start) continue; if (a >= end) break; const ob = r.res.obs[q2]; let col = null;
+          if (r.k === "harm") col = ob ? COL.ink : null; else { const pr = BASE.pred[r.m][q2]; col = ob && pr ? COL.hit : ob ? COL.miss : pr ? COL.fa : null; }
+          if (col) { g.fillStyle = col; g.fillRect(sx(a) + 0.5, ry, BLOCK / span * bx.w - 1, rh); } }
+        g.restore();
+        g.save(); g.font = (r.k === "alert" ? "700 12px " : "11px ") + COL.font; g.fillStyle = r.k === "alert" ? COL[r.m] : COL.muted; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(wide ? r.label : r.short, bx.x - 6, ry + rh / 2); g.restore();
+      });
+    }
+  }
+  return { bx, start, span, top: boxes[0].y, bottom: yBottom };
+}
+function monthAxis(g, b) { g.save(); g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.textAlign = "center"; g.textBaseline = "top"; for (let m = 0; m < 12; m++) { g.fillText(b.w > 420 ? MONL[m] : MON[m], b.x + (MSTART[m] + MSTART[m + 1]) / 2 / DPY * b.w, b.y + b.h + 4); if (m) { const x = Math.round(b.x + MSTART[m] / DPY * b.w) + 0.5; g.strokeStyle = COL.line; g.beginPath(); g.moveTo(x, b.y + b.h); g.lineTo(x, b.y + b.h + 4); g.stroke(); } } g.restore(); }
+// The limit through one year. With sampleYear: one real year and its heat stress. Otherwise: the usual range and the metric thresholds.
+function drawYear(id, L, o = {}) {
+  const k = cv(id); if (!k) return; const { g, w, h } = k, b = { x: 46, y: 18, w: w - 54, h: h - 42 }, { met, tc, lo, hi, T, thr } = BASE;
+  let ymin = Infinity, ymax = -Infinity; for (let d = 0; d < DPY; d++) { ymin = Math.min(ymin, lo[d]); ymax = Math.max(ymax, hi[d], Math.min(L[d], hi[d] + 3)); }
+  const a = o.sampleYear !== undefined ? o.sampleYear * DPY : -1; if (a >= 0) for (let d = 0; d < DPY; d++) { ymin = Math.min(ymin, T[a + d]); ymax = Math.max(ymax, T[a + d]); }
+  ymin -= 0.3; ymax += 0.4; const sy = yAxis(g, b, [ymin, ymax], { title: "Temperature (°C)", nt: 4 }), X = d => b.x + d / (DPY - 1) * b.w;
+  clip(g, b, () => {
+    if (a < 0) { g.fillStyle = COL.soft; g.beginPath(); for (let d = 0; d < DPY; d++) g.lineTo(X(d), sy(hi[d])); for (let d = DPY - 1; d >= 0; d--) g.lineTo(X(d), sy(lo[d])); g.fill(); }
+    else { g.fillStyle = COL.org; g.globalAlpha = 0.35; for (let d = 0; d < DPY; d++) if (T[a + d] > L[d]) g.fillRect(X(d) - 0.6, sy(T[a + d]), b.w / DPY + 1.2, sy(L[d]) - sy(T[a + d])); g.globalAlpha = 1; }
+    line(g, DPY, X, d => sy(tc.climT[d]), COL.muted, 1);
+    if (a >= 0) line(g, DPY, X, d => sy(T[a + d]), COL.ink, 1.1);
+    else { line(g, DPY, X, d => sy(met.thr[d]), COL.mhw, 1.4, [5, 3]); line(g, 2, j => b.x + j * b.w, () => sy(thr.abs), COL.abs, 1.6, [2, 3]); }
+    line(g, DPY, X, d => sy(L[d]), COL.org, 2.4);
+  });
+  monthAxis(g, b);
+}
+// Damage from three test events
+function drawPulse(id, o, Dc) {
+  const k = cv(id); if (!k) return ""; const { g, w, h } = k, ND = 110, gap = 14, ML = 34, pw = (w - ML - 6 - 2 * gap) / 3, dec = Math.exp(-1 / o.tau);
+  const runs = EVENTS.map(e => { const D = new Float64Array(ND); let d = 0, pk = 0; for (let i = 0; i < ND; i++) { d = d * dec + (i >= 5 && i < 5 + e.len ? e.amp : 0); D[i] = d; pk = Math.max(pk, d); } return { D, pk: pk / Dc }; });
+  let top = 1.6; for (const r of runs) for (const v of r.D) top = Math.max(top, v / Dc * 1.12); top = Math.min(top, 8);
+  runs.forEach((r, q) => {
+    const e = EVENTS[q], b = { x: ML + q * (pw + gap), y: 50, w: pw, h: h - 72 }, X = i => b.x + i / (ND - 1) * b.w;
+    const sy = yAxis(g, b, [0, top], { nt: 3, nolab: q > 0 });
+    g.save(); g.strokeStyle = COL.line; g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+    g.fillStyle = COL.org; g.globalAlpha = 0.16; g.fillRect(X(5), b.y, e.len / (ND - 1) * b.w, b.h); g.globalAlpha = 1;
+    g.restore();
+    clip(g, b, () => { line(g, 2, j => b.x + j * b.w, () => sy(1), COL.muted, 1, [4, 3]); line(g, ND, X, i => sy(Math.min(r.D[i] / Dc, top * 1.2)), COL.org, 2); });
+    g.save(); g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = COL.ink; g.font = "600 12px " + COL.font; g.fillText(pw > 120 ? e.name : e.len + " days", b.x, 2);
+    g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.fillText(pw > 120 ? e.sub : e.amp + " °C over", b.x, 17);
+    const harm = r.pk >= 1; g.font = "600 11px " + COL.font; g.fillStyle = harm ? COL.miss : COL.hit; g.fillText((pw > 120 ? "Peak " : "") + (r.pk < 10 ? r.pk.toFixed(1) : Math.round(r.pk)) + " ×" + (pw > 120 ? " tolerance" : " tol."), b.x, 32);
+    g.fillStyle = COL.muted; g.font = "11px " + COL.font; g.textAlign = "center"; g.fillText(ND + " days", b.x + b.w / 2, b.y + b.h + 5); g.restore();
+  });
+  g.save(); g.translate(10, 50 + (h - 72) / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.fillText("Damage ÷ tolerance", 0, 0); g.restore();
+  const p = runs.map(r => r.pk), mx = Math.max(...p), mn = Math.min(...p), base = "Three test events that deliver the same total heat (8 °C·days above the limit), spread over 2, 10 and 40 days. The dashed line is the damage the organism can tolerate. ";
+  return base + (mn / mx > 0.6 ? "<b>This organism responds to the total amount of heat, however it arrives.</b>" : p[2] / mx < 0.3 ? "<b>This organism responds to intensity: the same heat spread over weeks does little.</b>" : "<b>This organism responds most to intense heat, but heat spread over weeks still adds up.</b>");
+}
+
+// ===== Explainer =====
+const alertRow = m => ({ k: "alert", m, label: MSHORT[m] + " alerts", short: MSHORT[m] });
+function drawQ() { drawRecord("cvQ", { start: BASE.demoStart, span: 3 * DPY, mark: -1, panels: [{ t: "temp", wt: 1, clim: true }, { t: "rows", rows: MK.map(alertRow) }] }); }
+function drawOcean() {
+  const k = cv("cvOcean"); if (!k) return; const { g, w, h } = k, b = { x: 46, y: 20, w: w - 54, h: h - 44 }, st = BASE.demoStart, n = 3 * DPY, c = BASE.c, oc = S.oc;
+  const val = i => (oc.season ? seasonal(i % DPY, c) : c.Tbar) + (oc.slow ? BASE.slow[i] : 0) + (oc.fast ? BASE.fast[i] : 0);
+  let lo = Infinity, hi = -Infinity; for (let i = st; i < st + n; i++) { lo = Math.min(lo, BASE.T[i]); hi = Math.max(hi, BASE.T[i]); }
+  const sy = yAxis(g, b, [lo - 0.3, hi + 0.3], { title: "Temperature (°C)", nt: 4 }), sx = timeAxis(g, b, st, n, b.y + b.h);
+  clip(g, b, () => { if (oc.season && (oc.slow || oc.fast)) line(g, n, j => sx(st + j), j => sy(seasonal((st + j) % DPY, c)), COL.muted, 1); line(g, n, j => sx(st + j), j => sy(val(st + j)), COL.ink, 1.2); });
+}
+function drawDemo() {
+  $("dWo").textContent = seasTxt(S.demo.w); $("dTauo").textContent = fmtTau(S.demo.tau) + " days";
+  drawYear("cvDemoYear", DEMO.L, { sampleYear: BASE.demoStart / DPY + 1 }); $("demoPulseCap").innerHTML = drawPulse("cvDemoPulse", DEMO.o, DEMO.Dc) || $("demoPulseCap").innerHTML;
+}
+function drawHarm() {
+  const R = PRE[S.hOrg], k = cv("cvMort");
+  if (k) { const { g, w, h } = k, b = { x: 46, y: 20, w: w - 58, h: h - 56 }, sy = yAxis(g, b, [0, 100], { title: "Daily death rate (% of its maximum)", nt: 4 }), X = v => b.x + v / 2.5 * b.w, f = v => { const x = Math.pow(v, 4); return 100 * x / (1 + x); };
+    g.save(); g.strokeStyle = COL.muted; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(1), b.y); g.lineTo(X(1), b.y + b.h); g.stroke(); g.restore();
+    line(g, 101, i => X(i / 40), i => sy(f(i / 40)), COL.org, 2.2);
+    g.save(); g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.textAlign = "center"; g.textBaseline = "top"; for (const t of [0, 0.5, 1, 1.5, 2, 2.5]) g.fillText(t, X(t), b.y + b.h + 5); g.fillText("Damage ÷ tolerance", b.x + b.w / 2, b.y + b.h + 21); g.textAlign = "left"; g.textBaseline = "bottom"; g.fillText("tolerance", X(1) + 5, b.y + b.h - 4); g.restore(); }
+  drawRecord("cvHarm", { start: BASE.demoStart - DPY, span: 4 * DPY, res: R, mark: -1, panels: [{ t: "damage", wt: 1.2 }, { t: "pop", wt: 1 }, { t: "rows", rows: [{ k: "harm", res: R, label: "Harmful periods", short: "Harm" }] }] });
+}
+function drawMet() {
+  drawRecord("cvMet", { start: BASE.demoStart, span: 3 * DPY, mark: -1, panels: [{ t: "temp", wt: 2, thr: true }, { t: "dhw", wt: 1 }, { t: "rows", rows: MK.map(alertRow) }] });
+  $("mmmEst").textContent = BASE.met.MMM.toFixed(2); $("mmmTrue").textContent = BASE.tc.MMMt.toFixed(2);
+}
+function drawScore() {
+  const R = PRE[S.sOrg], m = S.sMet, c = R.ct[m];
+  drawRecord("cvScore", { start: BASE.demoStart, span: 3 * DPY, res: R, mark: -1, panels: [{ t: "temp", wt: 1 }, { t: "rows", rows: [{ k: "harm", res: R, label: "Organism harmed", short: "Harm" }, alertRow(m), { k: "outcome", m, res: R, label: "Result", short: "Result" }] }] });
+  const p = v => (100 * v / c.n).toFixed(1) + "%";
+  $("sTable").innerHTML = `<table class="oc"><tr><th></th><th>Alert</th><th>No alert</th></tr><tr><th>Harm</th><td><span class="sw" style="background:var(--hit)"></span>Hits ${p(c.h)}</td><td><span class="sw" style="background:var(--miss)"></span>Misses ${p(c.m)}</td></tr><tr><th>No harm</th><td><span class="sw" style="background:var(--fa)"></span>False alarms ${p(c.f)}</td><td>Correct negatives ${p(c.c)}</td></tr></table><p class="cap">${MSHORT[m]} caught ${pc(c.pod)} of harmful periods; ${pc(c.far)} of its alerts were false.</p>`;
+}
+function syncClim() { const c = CLIMS[S.climKey]; document.querySelectorAll("#climSeg button, #climSeg2 button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.climKey));
+  $("climNote2").textContent = "Mean " + c.Tbar + " °C, seasonal swing ±" + c.A + " °C, slow spells ±" + c.sigSlow + " °C, fast spikes ±" + c.sigFast + " °C. The setting you choose here carries through the rest of the explainer and into the explorer."; }
+function renderStage() {
+  syncClim();
+  document.querySelectorAll(".stage").forEach(el => el.hidden = +el.dataset.stage !== S.stage);
+  document.querySelectorAll("#steps button").forEach(b => b.dataset.go == S.stage ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
+  $("stepBack").disabled = S.stage === 1; $("stepNext").textContent = S.stage === 6 ? "Open the explorer" : "Next";
+  document.querySelectorAll("[data-p]").forEach(el => el.textContent = BASE.c[el.dataset.p]);
+  [drawQ, drawOcean, drawDemo, drawHarm, drawMet, drawScore][S.stage - 1]();
+}
+let ocTimer = 0;
+function playOcean() { clearTimeout(ocTimer); const seq = [{ season: true, slow: false, fast: false }, { season: true, slow: true, fast: false }, { season: true, slow: true, fast: true }], cap = ["The seasonal cycle alone.", "Add slow warm and cool spells: whole seasons run warm or cool.", "Add fast spikes: the full record."]; let i = 0;
+  const go = () => { S.oc = { ...seq[i] }; $("ocSeason").checked = S.oc.season; $("ocSlow").checked = S.oc.slow; $("ocFast").checked = S.oc.fast; $("ocCap").textContent = cap[i]; drawOcean(); if (++i < 3) ocTimer = setTimeout(go, 1500); }; go(); }
+
+// ===== Explorer =====
+function syncControls() {
+  syncClim(); const o = S.org; $("oW").value = o.w; $("oTau").value = sliderFromTau(o.tau); $("oDL").value = o.dL; $("aM").value = o.mmax; $("aMman").checked = o.man; $("aM").disabled = !o.man; $("aR").value = o.r; $("aRet").value = S.ret; $("aFrac").value = S.frac; $("aLead").value = S.lead;
+  $("oWo").textContent = seasTxt(o.w); $("oTauo").textContent = fmtTau(o.tau) + " days"; $("oDLo").textContent = o.dL.toFixed(1) + " °C";
+  $("aMo").textContent = Math.round(o.mmax * 100) + "% per day"; $("aRo").textContent = o.r + " per year"; $("aReto").textContent = S.ret + " years"; $("aFraco").textContent = Math.round(S.frac * 100) + "% of the population"; $("aLeado").textContent = S.lead + " days early";
+  const pk = presetKey(o); document.querySelectorAll("#orgs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === pk));
+  $("recInfo").textContent = "Record " + S.seed + " · 500 years"; { const c = CLIMS[S.climKey]; $("climNote").textContent = "The ocean setting changes the temperature record used in every figure and score below. Now: mean " + c.Tbar + " °C, seasonal swing ±" + c.A + " °C, slow spells ±" + c.sigSlow + " °C and fast spikes ±" + c.sigFast + " °C (standard deviations). \"New random record\" draws a different 500 years with the same properties."; }
+  document.querySelectorAll("#mapSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.mapMode));
+}
+function renderBuild() {
+  const o = S.org, L = CUR.L; let lmin = Infinity, lmax = -Infinity; for (const v of L) { lmin = Math.min(lmin, v); lmax = Math.max(lmax, v); }
+  const lim = o.w === 0 ? `Its limit is fixed at <b>${lmax.toFixed(1)} °C</b> all year, ${o.dL.toFixed(1)} °C above the usual temperature of the warmest month. Only summer heat can reach it.`
+    : o.w === 1 ? `Its limit follows the seasons, staying <b>${o.dL.toFixed(1)} °C above</b> the usual temperature for the time of year (from ${lmin.toFixed(1)} °C in winter to ${lmax.toFixed(1)} °C in summer). Warmth that is unusual for any season can exceed it.`
+    : `Its limit follows the seasons part of the way (${Math.round(o.w * 100)}%), from <b>${lmin.toFixed(1)} °C in winter to ${lmax.toFixed(1)} °C in summer</b>.`;
+  const half = o.tau * Math.LN2, mem = o.tau <= 3 ? "It responds to the heat of the day: damage is almost gone within days." : o.tau <= 20 ? "It remembers the past week or two of heat." : "It accumulates heat over weeks to months.";
+  const hz = isNaN(CUR.harmOff) ? "" : ` ${pc(CUR.harmOff)} of those fall outside the three warmest months.`;
+  $("say").innerHTML = `<p><b>${orgName(o)}.</b> ${lim}</p><p>Half of any damage is repaired in <b>${half < 10 ? half.toFixed(1) : Math.round(half)} days</b>. ${mem}</p><p>In this ocean it is harmed in <b>${pc(CUR.harm)}</b> of 30-day periods.${hz}</p>`;
+  drawYear("cvYear", L); $("pulseCap").innerHTML = drawPulse("cvPulse", o, CUR.Dc) || $("pulseCap").innerHTML;
+}
+function drawTS() {
+  const R = CUR, gh = S.ghost !== "none" && S.ghost !== presetKey(S.org) ? PRE[S.ghost] : null;
+  const rows = [{ k: "harm", res: R, label: "Organism harmed", short: "Harm" }]; if (gh) rows.push({ k: "harm", res: gh, label: "Other organism", short: "Other" });
+  for (const m of MK) rows.push(alertRow(m), { k: "outcome", m, res: R, label: "result", short: "result" });
+  TSL = drawRecord("cvTS", { start: S.view.start, span: S.view.span * DPY, res: R, ghost: gh, ghostName: gh ? PRESETS[S.ghost].name : "", mark: -1,
+    panels: [{ t: "temp", wt: 3, limit: true, thr: S.showThr }, { t: "damage", wt: 1.5 }, { t: "pop", wt: 1.1 }, { t: "rows", rows }] });
+  const y0 = Math.floor(S.view.start / DPY) + 1; $("tsWhere").textContent = "Years " + y0 + " to " + (y0 + S.view.span - 1) + " of " + S.years;
+  $("tsCap").textContent = "Dark bars mark the 30-day periods when your organism was harmed. For each metric, the first row shows the days it was on alert and the second row the result for each period. An alert counts if it falls in the period or the " + S.lead + " days before it.";
+}
+function tsHover(ev) {
+  const tip = $("tsTip"); if (!TSL) return; const r = $("cvTS").getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  if (x < TSL.bx.x || x > TSL.bx.x + TSL.bx.w || y < TSL.top || y > TSL.bottom) { tip.hidden = true; return; }
+  const i = clamp(Math.round(TSL.start + (x - TSL.bx.x) / TSL.bx.w * TSL.span), 0, BASE.T.length - 1), d = dateOf(i), R = CUR;
+  tip.innerHTML = `<b>${d.day} ${MONL[d.m]}, year ${d.y}</b><br>Temperature ${BASE.T[i].toFixed(1)} °C (limit ${R.L[i % DPY].toFixed(1)})<br>Damage ${(R.D[i] / R.Dc).toFixed(2)} × tolerance<br>Population ${Math.round(R.N[i])}%<br>DHW ${BASE.met.dhw[i].toFixed(1)} °C-weeks${BASE.met.mhw[i] > 0 ? "<br>In a marine heatwave" : ""}`;
+  tip.hidden = false; const fr = $("cvTS").parentElement.getBoundingClientRect(), tx = ev.clientX - fr.left, tw = tip.offsetWidth; tip.style.left = (tx + tw + 20 > fr.width ? tx - tw - 12 : tx + 12) + "px"; tip.style.top = (ev.clientY - fr.top + 12) + "px";
+}
+function renderScores() {
+  const R = CUR, none = R.harm === 0; $("verdict").hidden = !none;
+  if (none) $("verdict").textContent = "This organism is never harmed in this ocean, so there is nothing to score. Lower its limit or change the ocean setting.";
+  $("cards").innerHTML = MK.map(m => {
+    const c = R.ct[m], o = R.off[m], w = v => (100 * v / c.n).toFixed(1); let extra = "";
+    if (m === "mhw" && o.fa >= 20 && o.faOff / o.fa >= 0.5) extra = `<p class="rule">${pc(o.faOff / o.fa)} of its false alarms fall outside the three warmest months.</p>`;
+    else if (m !== "mhw" && o.mi >= 20 && o.miOff / o.mi >= 0.5) extra = `<p class="rule">${pc(o.miOff / o.mi)} of its misses fall outside the three warmest months.</p>`;
+    return `<div class="card"><h3><span class="sw" style="background:var(--${m})"></span>${MSHORT[m]}</h3><p class="rule">${MRULE[m]}</p>
+      <p class="big">Catches <b>${inTen(c.pod)}</b> harmful periods</p><p class="big"><b>${isNaN(c.far) ? "No alerts" : inTen(c.far)}</b>${isNaN(c.far) ? "" : " of its alerts are false alarms"}</p>
+      <div class="stack" title="Hits ${w(c.h)}%, misses ${w(c.m)}%, false alarms ${w(c.f)}% of all periods"><i style="width:${w(c.h)}%;background:var(--hit)"></i><i style="width:${w(c.m)}%;background:var(--miss)"></i><i style="width:${w(c.f)}%;background:var(--fa)"></i></div>
+      <p class="rule">Of every 100 periods: ${w(c.h)} hits, ${w(c.m)} misses, ${w(c.f)} false alarms.</p>${extra}</div>`;
+  }).join("");
+}
+const MAPVIEW = { pod: { name: "Harmful periods caught", col: "hit" }, far: { name: "Alerts that are false alarms", col: "fa" } };
+function mapXY(o, L) { let j = 0; while (j < MAPT.length - 2 && o.tau > MAPT[j + 1]) j++; const fr = clamp((Math.log(o.tau) - Math.log(MAPT[j])) / (Math.log(MAPT[j + 1]) - Math.log(MAPT[j])), 0, 1); return [L.x + (o.w * (MAPW.length - 1) + 0.5) * L.cw, L.y + L.h - (j + fr + 0.5) * L.ch]; }
+function drawMapPanel(m) {
+  const mode = S.mapMode; $("mapT_" + m).innerHTML = `<span class="sw" style="background:var(--${m})"></span>${MSHORT[m]}`;
+  const k = cv("cvMap_" + m); if (!k) return; const { g, w, h } = k, nw = MAPW.length, nt = MAPT.length, L = { x: 30, y: 4, w: w - 34, h: h - 26 }; L.cw = L.w / nw; L.ch = L.h / nt; MAPL[m] = L;
+  const base = COL[MAPVIEW[mode].col];
+  g.textBaseline = "middle";
+  for (let j = 0; j < nt; j++) {
+    const y = L.y + L.h - (j + 1) * L.ch;
+    for (let i = 0; i < nw; i++) {
+      const x = L.x + i * L.cw, a = MAP && MAP.cells[j] && MAP.cells[j][i]; let fill = COL.soft, txt = "";
+      if (a) { const v = a[m][mode]; if (!isNaN(v)) { fill = mix(base, COL.panel, 0.08 + 0.87 * v); txt = Math.round(v * 100) + ""; } }
+      g.fillStyle = fill; g.fillRect(x + 0.5, y + 0.5, L.cw - 1, L.ch - 1);
+      if (txt && L.cw > 24 && L.ch > 16) { g.font = "10.5px " + COL.font; g.fillStyle = lum(fill) > 0.55 ? "#14283a" : "#ffffff"; g.textAlign = "center"; g.fillText(txt, x + L.cw / 2, y + L.ch / 2 + 0.5); }
+    }
+    g.font = "10.5px " + COL.font; g.fillStyle = COL.muted; g.textAlign = "right"; g.fillText(MAPT[j], L.x - 5, y + L.ch / 2);
+  }
+  g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = COL.muted; g.font = "10.5px " + COL.font;
+  [[0, "0%"], [2, "25%"], [4, "50%"], [6, "75%"], [8, "100%"]].forEach(([i, t]) => g.fillText(t, L.x + (i + 0.5) * L.cw, L.y + L.h + 5));
+  const [cx, cy] = mapXY(S.org, L); g.save(); g.lineWidth = 5; g.strokeStyle = COL.panel; g.beginPath(); g.arc(cx, cy, 10.5, 0, 7); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = COL.org; g.beginPath(); g.arc(cx, cy, 10.5, 0, 7); g.stroke(); g.restore();
+  PK.forEach((p, q) => { const [x, y] = mapXY(PRESETS[p], L); g.save(); g.fillStyle = COL.panel; g.strokeStyle = COL.ink; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke(); g.fillStyle = COL.ink; g.font = "700 9.5px " + COL.font; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("SAM"[q], x, y + 0.5); g.restore(); });
+}
+function drawMap() { for (const m of MK) drawMapPanel(m); }
+function renderMapSay() {
+  const mode = S.mapMode;
+  if (!MAP || !MAP.done) { $("mapSay").innerHTML = "<p>Calculating the maps…</p>"; return; }
+  const cells = MAP.cells.flat(), n = cells.length, cnt = f => MK.map(m => `<b>${cells.filter(a => f(a[m])).length}</b> for ${MSHORT[m]}`).join(", ");
+  const html = mode === "pod" ? `<p><b>Harmful periods caught.</b> Each number is the percentage of an organism's harmful periods that came with an alert. Darker green is better.</p><p>Of the ${n} organisms, the metric catches at least half of the harmful periods in ${cnt(v => v.pod >= 0.5)}.</p><p>Catching harm is only half the picture: a metric that is on alert most of the time catches everything. Check the false alarms view as well.</p>`
+    : `<p><b>Alerts that are false alarms.</b> Each number is the percentage of a metric's alerts that came with no harm. Darker yellow is worse.</p><p>Of the ${n} organisms, fewer than half of the alerts are false in ${cnt(v => v.far < 0.5)}.</p><p>A metric earns trust where this view is pale and the first view is dark.</p>`;
+  $("mapSay").innerHTML = html + `<p class="rule">The maps use the current ocean, limit height and advanced settings. In each cell the maximum death rate ${S.org.man ? "is the value set by hand" : "follows the repair time"}.</p>`;
+}
+function mapHover(m, ev) { const tip = $("mapTip_" + m), L = MAPL[m]; if (!L) return; const r = $("cvMap_" + m).getBoundingClientRect(), i = Math.floor((ev.clientX - r.left - L.x) / L.cw), j = Math.floor((L.y + L.h - (ev.clientY - r.top)) / L.ch), a = i >= 0 && i < MAPW.length && j >= 0 && j < MAPT.length && MAP && MAP.cells[j] && MAP.cells[j][i];
+  if (!a) { tip.hidden = true; return; }
+  tip.innerHTML = `<b>Limit seasonality ${Math.round(MAPW[i] * 100)}%, repair ${MAPT[j]} days</b><br>${MSHORT[m]} catches ${pc(a[m].pod)} of harmful periods<br>${isNaN(a[m].far) ? "No alerts" : pc(a[m].far) + " of its alerts are false"}`;
+  tip.hidden = false; const fr = tip.parentElement.getBoundingClientRect(), tx = ev.clientX - fr.left, tw = tip.offsetWidth; tip.style.left = clamp(tx + tw + 20 > fr.width ? tx - tw - 12 : tx + 12, 0, Math.max(0, fr.width - tw)) + "px"; tip.style.top = (ev.clientY - fr.top + 12) + "px"; }
+function renderExplorer() { syncControls(); renderBuild(); drawTS(); renderScores(); drawMap(); renderMapSay(); }
+function render() { if ($("viewExplainer").hidden) renderExplorer(); else renderStage(); }
+
+// ===== Actions =====
+let raf = 0;
+function orgChanged(mapToo) { S.mark = -1; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { computeCur(); renderExplorer(); }); if (mapToo) scheduleMapSoon(); }
+function baseChanged() { computeBase(); computePresets(); computeCur(); computeDemo(); S.view.start = BASE.demoStart; S.mark = -1; S.cursor = -1; render(); scheduleMapSoon(); }
+function scoringChanged() { computeScores(); computePresets(); computeCur(); computeDemo(); S.mark = -1; renderExplorer(); scheduleMapSoon(); }
+function show(view, noHash) {
+  const ex = view === "explorer"; $("viewExplainer").hidden = ex; $("viewExplorer").hidden = !ex; $("navExplainer").setAttribute("aria-selected", !ex); $("navExplorer").setAttribute("aria-selected", ex);
+  if (!noHash) { try { history.replaceState(null, "", "#" + view); } catch (e) { location.hash = view; } }
+  render(); window.scrollTo(0, 0);
+}
+function seg(id, items, get, set) { const el = $(id); el.innerHTML = items.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === get()}">${t}</button>`).join(""); el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; set(b.dataset.k); el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.k === get())); }); }
+function init() {
+  readCols(); if (/heat-metric-explorer\.html$/.test(location.pathname)) $("homeLink").hidden = false;
+  seg("hOrg", PK.map(k => [k, PRESETS[k].name]), () => S.hOrg, k => { S.hOrg = k; drawHarm(); });
+  seg("sOrg", PK.map(k => [k, PRESETS[k].name]), () => S.sOrg, k => { S.sOrg = k; drawScore(); });
+  seg("sMet", MK.map(m => [m, MSHORT[m]]), () => S.sMet, m => { S.sMet = m; drawScore(); });
+  for (const id of ["climSeg", "climSeg2"]) seg(id, Object.keys(CLIMS).map(k => [k, CLIMS[k].name]), () => S.climKey, k => { S.climKey = k; baseChanged(); syncClim(); });
+  seg("mapSeg", Object.keys(MAPVIEW).map(k => [k, MAPVIEW[k].name]), () => S.mapMode, m => { S.mapMode = m; drawMap(); renderMapSay(); });
+  $("orgs").innerHTML = PK.map(k => `<button data-k="${k}" aria-pressed="false"><b>${PRESETS[k].name}</b><span>${PRESETS[k].short}</span></button>`).join("");
+  $("orgs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const keep = { dL: S.org.dL, r: S.org.r }, changed = keep.dL !== 1 || keep.r !== 1.5 || S.org.man; S.org = presetOrg(b.dataset.k); S.focus = PRESETS[b.dataset.k].match; orgChanged(changed); });
+  $("ghost").innerHTML += PK.map(k => `<option value="${k}">${PRESETS[k].name}</option>`).join("");
+  $("navExplainer").onclick = () => show("explainer"); $("navExplorer").onclick = () => show("explorer"); $("skip").onclick = () => show("explorer"); $("toExplainer").onclick = () => show("explainer");
+  $("steps").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.stage = +b.dataset.go; renderStage(); } });
+  $("stepBack").onclick = () => { if (S.stage > 1) { S.stage--; renderStage(); } }; $("stepNext").onclick = () => { if (S.stage < 6) { S.stage++; renderStage(); window.scrollTo(0, 0); } else show("explorer"); };
+  for (const [id, key] of [["ocSeason", "season"], ["ocSlow", "slow"], ["ocFast", "fast"]]) $(id).onchange = e => { clearTimeout(ocTimer); S.oc[key] = e.target.checked; $("ocCap").textContent = "Three years of the simulated record. Untick a part to see what it contributes."; drawOcean(); };
+  $("ocPlay").onclick = playOcean;
+  $("dW").oninput = e => { S.demo.w = +e.target.value; computeDemo(); drawDemo(); }; $("dTau").oninput = e => { S.demo.tau = tauFromSlider(+e.target.value); computeDemo(); drawDemo(); };
+  $("oW").oninput = e => { S.org.w = +e.target.value; orgChanged(false); };
+  $("oTau").oninput = e => { S.org.tau = tauFromSlider(+e.target.value); if (!S.org.man) S.org.mmax = Math.round(mmaxFor(S.org.tau) * 1000) / 1000; orgChanged(false); };
+  $("oDL").oninput = e => { S.org.dL = +e.target.value; orgChanged(true); };
+  $("aMman").onchange = e => { S.org.man = e.target.checked; if (!S.org.man) S.org.mmax = Math.round(mmaxFor(S.org.tau) * 1000) / 1000; orgChanged(true); };
+  $("aM").oninput = e => { S.org.mmax = +e.target.value; orgChanged(true); }; $("aR").oninput = e => { S.org.r = +e.target.value; orgChanged(true); };
+  $("aRet").oninput = e => { S.ret = +e.target.value; scoringChanged(); }; $("aFrac").oninput = e => { S.frac = +e.target.value; scoringChanged(); }; $("aLead").oninput = e => { S.lead = +e.target.value; scoringChanged(); };
+  $("reseed").onclick = () => { S.seed++; baseChanged(); };
+  $("reset").onclick = () => { Object.assign(S, DEF); S.org = presetOrg("accumulator"); S.focus = "dhw"; S.ghost = "none"; $("ghost").value = "none"; baseChanged(); };
+  const pan = d => { S.view.start = clamp(S.view.start + d * Math.max(1, Math.floor(S.view.span / 2)) * DPY, 0, (S.years - S.view.span) * DPY); drawTS(); };
+  $("tsPrev").onclick = () => pan(-1); $("tsNext").onclick = () => pan(1);
+  $("span").onchange = e => { const mid = S.view.start + S.view.span * DPY / 2; S.view.span = +e.target.value; S.view.start = clamp(Math.round((mid - S.view.span * DPY / 2) / DPY) * DPY, 0, (S.years - S.view.span) * DPY); drawTS(); };
+  $("ghost").onchange = e => { S.ghost = e.target.value; drawTS(); }; $("showThr").onchange = e => { S.showThr = e.target.checked; drawTS(); };
+  const ts = $("cvTS"); ts.addEventListener("mousemove", tsHover); ts.addEventListener("mouseleave", () => $("tsTip").hidden = true); ts.addEventListener("keydown", e => { if (e.key === "ArrowLeft") { pan(-1); e.preventDefault(); } if (e.key === "ArrowRight") { pan(1); e.preventDefault(); } });
+  for (const m of MK) { const mp = $("cvMap_" + m); mp.addEventListener("mousemove", e => mapHover(m, e)); mp.addEventListener("mouseleave", () => $("mapTip_" + m).hidden = true); }
+  let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+  const themed = () => { readCols(); render(); };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themed); new MutationObserver(themed).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("hashchange", () => show(location.hash === "#explorer" ? "explorer" : "explainer", true));
+  computeBase(); computePresets(); computeCur(); computeDemo(); S.view.start = BASE.demoStart; $("dTau").value = sliderFromTau(S.demo.tau);
+  show(location.hash === "#explorer" ? "explorer" : "explainer", true); scheduleMap();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { readCols(); render(); });
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MHW Definition Explorer</title>
+<meta name="description" content="An interactive model showing how marine heatwave statistics depend on the choices in the definition (baseline, percentile, minimum duration, gap) in a steadily warming ocean.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab-notebook page. Text column beside a figure in the explainer; stacked numbered work areas in the explorer. */
+:root {
+  --bg: #f4f7f9; --panel: #ffffff; --ink: #14283a; --muted: #5b7083; --line: #d5dee6; --accent: #0e7490; --accent-ink: #ffffff;
+  --mhw: #2f6fb7; --dhw: #d9801f; --abs: #7b4bb0; --org: #c2255c; --hit: #2a9d5c; --miss: #c8372d; --fa: #e3bd1e; --soft: #e9eff3;
+  --display: "Source Serif 4", Georgia, "Times New Roman", serif; --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #0f1a24; --panel: #16242f; --ink: #e6eef3; --muted: #93a7b6; --line: #2b3d4b; --accent: #38b2cc; --accent-ink: #06222b;
+  --mhw: #6aa6e8; --dhw: #f0a04b; --abs: #b592e6; --org: #f06292; --hit: #4cc38a; --miss: #f0655a; --fa: #f2d04a; --soft: #1e303d; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #0f1a24; --panel: #16242f; --ink: #e6eef3; --muted: #93a7b6; --line: #2b3d4b; --accent: #38b2cc; --accent-ink: #06222b;
+  --mhw: #6aa6e8; --dhw: #f0a04b; --abs: #b592e6; --org: #f06292; --hit: #4cc38a; --miss: #f0655a; --fa: #f2d04a; --soft: #1e303d; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.45rem; } h3 { font-size: 1.05rem; font-family: var(--body); }
+p { margin: 0; } a { color: var(--accent); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.top .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding-top: 14px; padding-bottom: 14px; }
+.tag { color: var(--muted); font-size: .95rem; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { font: inherit; font-size: .92rem; padding: 7px 13px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn { font: inherit; font-size: .92rem; padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.btn:hover, .seg button:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.quiet { border-color: transparent; color: var(--accent); background: transparent; text-decoration: underline; padding-left: 4px; padding-right: 4px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select { font: inherit; font-size: .92rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+main { padding: 22px 0 40px; }
+canvas { display: block; width: 100%; }
+.fig { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.fig h3 { margin-bottom: 8px; }
+.cap { color: var(--muted); font-size: .88rem; margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.lab { font-size: .88rem; color: var(--muted); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .84rem; color: var(--muted); margin-top: 8px; }
+.key i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
+.key i.ln { height: 0; border-top: 2px solid; border-radius: 0; vertical-align: middle; }
+.key i.dash { border-top-style: dashed; } .key i.dot { border-top-style: dotted; }
+
+/* Explainer */
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 16px; }
+.steps button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+.steps button[aria-current="step"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+.stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
+.stage[hidden] { display: none; }
+.stage .txt { display: flex; flex-direction: column; gap: 12px; max-width: 62ch; }
+.stage .txt ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; }
+.eyebrow { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.vis { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stepnav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.stepnav .sp { flex: 1; }
+details.tech { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 0 12px; }
+details.tech summary { cursor: pointer; padding: 9px 0; font-weight: 600; font-size: .93rem; color: var(--accent); }
+details.tech > div { display: flex; flex-direction: column; gap: 9px; padding: 2px 0 12px; font-size: .93rem; }
+.eq { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 1rem; padding: 6px 10px; background: var(--soft); border-radius: 6px; overflow-x: auto; white-space: nowrap; }
+.note { border-left: 3px solid var(--accent); background: var(--soft); padding: 10px 12px; border-radius: 0 8px 8px 0; font-size: .95rem; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+table.oc { border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+table.oc th, table.oc td { border: 1px solid var(--line); padding: 5px 9px; text-align: center; }
+table.oc th { font-weight: 600; background: var(--soft); }
+
+/* Explorer */
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 22px; }
+.work { margin-bottom: 30px; }
+.work > header { display: flex; gap: 12px; align-items: baseline; margin-bottom: 4px; }
+.num { font-family: var(--display); font-size: 1.45rem; color: var(--accent); min-width: 1.2em; }
+.lead { color: var(--muted); max-width: 75ch; margin-bottom: 14px; }
+.build { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+.ctl { display: flex; flex-direction: column; gap: 14px; }
+.orgs { display: flex; flex-wrap: wrap; gap: 8px; }
+.orgs button { flex: 1 1 130px; text-align: left; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.orgs button b { display: block; font-size: .95rem; } .orgs button span { font-size: .82rem; color: var(--muted); }
+.orgs button[aria-pressed="true"] { border-color: var(--org); box-shadow: inset 0 0 0 1px var(--org); }
+.sl { display: flex; flex-direction: column; gap: 3px; }
+.sl .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.sl label { font-weight: 600; font-size: .95rem; } .sl output { font-variant-numeric: tabular-nums; font-size: .92rem; color: var(--org); font-weight: 600; text-align: right; }
+.sl .ends { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--org); margin: 2px 0; }
+.say { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: .94rem; display: flex; flex-direction: column; gap: 6px; }
+.two { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card.best { border-color: var(--hit); box-shadow: inset 0 0 0 1px var(--hit); }
+.card h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pill { font-size: .74rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--hit); color: #fff; }
+.rule { font-size: .84rem; color: var(--muted); }
+.big { font-size: 1rem; } .big b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.stack { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--soft); }
+.stack i { display: block; height: 100%; }
+.auc { font-size: .9rem; color: var(--muted); } .auc b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.verdict { font-size: 1.02rem; margin-bottom: 12px; max-width: 80ch; }
+table.grid { border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; width: 100%; max-width: 620px; }
+table.grid th, table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+table.grid th:first-child, table.grid td:first-child { text-align: left; }
+table.grid td.b { font-weight: 700; } table.grid td.b::after { content: " ●"; color: var(--hit); font-size: .7em; vertical-align: 2px; }
+.scroll { overflow-x: auto; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: .8rem; padding: 6px 8px; border-radius: 6px; line-height: 1.35; z-index: 5; max-width: 240px; white-space: nowrap; }
+.rel { position: relative; }
+.maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.cvmap { height: 370px; }
+.mapwrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 18px; align-items: start; }
+.adv { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 18px; padding-bottom: 12px !important; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; padding: 18px 0 30px; }
+footer .wrap { display: flex; flex-direction: column; gap: 6px; max-width: 1120px; }
+#cvQ { height: 300px; } #cvOcean { height: 300px; } #cvDemoYear { height: 230px; } #cvDemoPulse { height: 200px; } #cvMet { height: 400px; } #cvScore { height: 250px; }
+#cvYear { height: 250px; } #cvPulse { height: 210px; } #cvTS { height: 520px; } #cvRoc { height: 300px; max-width: 340px; } #cvMap { height: 430px; } #cvMort { height: 190px; } #cvHarm { height: 300px; }
+@media (max-width: 860px) { .stage, .build, .maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.cvmap { height: 370px; }
+.mapwrap { grid-template-columns: minmax(0, 1fr); } .cards { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 1.3rem; } }
+.home { display: inline-block; font-size: .85rem; margin-bottom: 2px; }
+.defs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 10px; }
+.def { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.def h3 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.def .what { font-size: .88rem; color: var(--muted); min-height: 2.6em; }
+.def .sl label { font-weight: 400; font-size: .9rem; } .def .sl output { color: var(--ink); }
+.def input[type=range] { accent-color: var(--accent); }
+.def .two-in { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
+.def[data-locked] { opacity: .92; }
+#cvQ { height: 320px; } #cvRecipe { height: 300px; } #cvBase { height: 330px; } #cvStat4 { height: 340px; }
+#cvSeries { height: 230px; } #cvZoom { height: 200px; } #cvTL { height: 360px; } #cvStat { height: 400px; }
+.home[hidden] { display: none; }
+.addtile { border: 2px dashed var(--accent); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; justify-content: center; align-items: flex-start; min-height: 180px; background: var(--soft); }
+.btn.big { font-size: 1.05rem; padding: 10px 16px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div><a class="home" id="homeLink" href="index.html" hidden>← All tools</a><h1>MHW Definition Explorer</h1><p class="tag">One ocean, several definitions. How much do the choices matter?</p></div>
+  <div class="seg" role="tablist" aria-label="View">
+    <button id="navExplainer" role="tab" aria-selected="true">Explainer</button>
+    <button id="navExplorer" role="tab" aria-selected="false">Explorer</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+<!-- ================= EXPLAINER ================= -->
+<section id="viewExplainer" aria-label="Explainer">
+  <ol class="steps" id="steps">
+    <li><button data-go="1">1 The question</button></li>
+    <li><button data-go="2">2 The definition</button></li>
+    <li><button data-go="3">3 Warming and the baseline</button></li>
+    <li><button data-go="4">4 The statistics</button></li>
+  </ol>
+
+  <div class="stage" data-stage="1">
+    <div class="txt">
+      <p class="eyebrow">Step 1 of 4</p>
+      <h2>One record, many heatwaves</h2>
+      <p>The marine heatwave (MHW) definition of Hobday et al. (2016) has four adjustable parts: the baseline period, the percentile, the minimum duration, and the gap that joins nearby events. The authors offered a value for each as a default, not a requirement.</p>
+      <p>This tool asks how much those choices matter. It builds a synthetic temperature time series from a seasonal cycle, random variability and steady warming, then detects heatwaves under several versions of the definition.</p>
+      <p>The chart shows ten years of the time series. Each row is one version of the definition and each bar is a heatwave. The temperature time series is the same in every row.</p>
+    </div>
+    <div class="vis">
+      <div class="fig"><canvas id="cvQ" role="img" aria-label="Ten years of simulated temperature with the heatwaves detected under four versions of the definition"></canvas>
+        <div class="key" id="qKey"></div></div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="2" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 2 of 4</p>
+      <h2>The definition</h2>
+      <p>An MHW is detected in three steps, and each step carries an assumption about the system being studied.</p>
+      <ul>
+        <li><b>Set a threshold.</b> Choose a baseline period, usually 30 years. For each day of the year, find the usual temperature in that period and the 90th percentile. The percentile is the threshold. <i>It assumes where impacts begin.</i></li>
+        <li><b>Require a minimum duration.</b> Temperature must stay above the threshold for at least 5 days. <i>It assumes how long exposure must last to matter.</i></li>
+        <li><b>Join nearby events.</b> Events separated by 2 days or less count as one.</li>
+      </ul>
+      <p>Move the sliders and watch heatwaves appear, disappear and merge. The temperature does not change.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p>The climatology and the percentile for each day of the year are calculated from all baseline-period temperatures within an 11-day window centred on that day, then smoothed with a 31-day running mean, as in Hobday et al. (2016).</p>
+        <p>Intensity is temperature minus the climatology. An event's peak intensity is its highest daily value.</p>
+        <p>The time series uses a 365-day year, 1950 to 2099.</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="fig">
+        <div class="adv" style="padding-bottom:6px !important">
+          <div class="sl"><div class="top"><label for="rPct">Percentile</label><output id="rPcto"></output></div><input type="range" id="rPct" min="80" max="99" step="1" value="90"></div>
+          <div class="sl"><div class="top"><label for="rDur">Minimum duration</label><output id="rDuro"></output></div><input type="range" id="rDur" min="1" max="30" step="1" value="5"></div>
+          <div class="sl"><div class="top"><label for="rGap">Gap joined</label><output id="rGapo"></output></div><input type="range" id="rGap" min="0" max="10" step="1" value="2"></div>
+        </div>
+        <canvas id="cvRecipe" role="img" aria-label="Two years of temperature with the climatology, the threshold and the detected heatwaves"></canvas>
+        <div class="key"><span><i class="ln" style="border-color:var(--ink)"></i>Temperature</span><span><i class="ln" style="border-color:var(--muted)"></i>Usual temperature (climatology)</span><span><i class="ln dash" style="border-color:var(--org)"></i>Threshold</span><span><i style="background:var(--org);opacity:.4"></i>Heatwave</span></div>
+        <p class="cap" id="recipeCap"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="3" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 3 of 4</p>
+      <h2>A warming ocean and the baseline</h2>
+      <p>The temperature time series warms steadily. A <b>fixed baseline</b> does not move, so as the ocean warms, more and more days exceed a threshold set in the past. Eventually almost every day counts as a heatwave.</p>
+      <p>An <b>earlier baseline</b> gets there sooner. A <b>detrended baseline</b> removes the warming first, so the threshold rises with the ocean temperature and the number of heatwave days stays level.</p>
+      <p>The choice says what you assume about the system. A fixed baseline assumes that organisms and ecosystems do not adjust as the climate warms. A detrended baseline assumes they keep pace completely. Most real systems lie somewhere between.</p>
+      <p>Change the warming rate to see how strongly the answer depends on it.</p>
+      <details class="tech"><summary>Technical details</summary><div>
+        <p>Warming is linear. The default is 0.2 °C per decade, or 3 °C over the 150 years.</p>
+        <p>For the detrended baseline, a straight line is fitted to the annual mean temperatures and subtracted from the time series. The usual definition is then applied to what remains, using the same baseline years.</p>
+        <p>The lines are yearly values from one time series.</p>
+      </div></details>
+    </div>
+    <div class="vis">
+      <div class="fig">
+        <div class="sl"><div class="top"><label for="bTrend">Warming rate</label><output id="bTrendo"></output></div><input type="range" id="bTrend" min="0" max="0.4" step="0.05"><div class="ends"><span>None</span><span>0.4 °C per decade</span></div></div>
+        <canvas id="cvBase" role="img" aria-label="Heatwave days per year under a fixed baseline, an earlier fixed baseline and a detrended baseline"></canvas>
+        <div class="key" id="baseKey"></div>
+        <p class="cap">Heatwave days per year. Bars under the axis mark the baseline periods.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="4" hidden>
+    <div class="txt">
+      <p class="eyebrow">Step 4 of 4</p>
+      <h2>What the statistics do</h2>
+      <p>Under steady warming and a fixed baseline, the familiar MHW statistics behave in ways that are easy to misread.</p>
+      <ul>
+        <li><b>Heatwave days</b> rise slowly, then quickly, then level off as they approach every day of the year. A trend fitted to the early years says little about the later ones.</li>
+        <li><b>The number of events</b> rises and then falls, as separate events merge into longer ones. <b>Duration</b> keeps growing.</li>
+        <li><b>Intensity</b> rises more slowly than the ocean warms. As the threshold is passed more easily, each year's average takes in more marginal events. In the early decades most years have no event at all, so the averages come only from the unusual years that do.</li>
+      </ul>
+      <p class="note">None of this is the result of a change in the warming rate, which is steady throughout. Nor is it a change in how the ocean varies: the variability in this time series is the same in 1950 and in 2099. It is just a quirk of a fixed-threshold definition under constant warming.</p>
+    </div>
+    <div class="vis">
+      <div class="row"><span class="lab">Statistic</span><div class="seg" id="st4Seg"></div></div>
+      <div class="fig"><canvas id="cvStat4" role="img" aria-label="One MHW statistic through time under the default definition"></canvas>
+        <p class="cap" id="st4Cap"></p></div>
+    </div>
+  </div>
+
+  <div class="stepnav">
+    <button class="btn" id="stepBack">Back</button>
+    <button class="btn primary" id="stepNext">Next</button>
+    <span class="sp"></span>
+    <button class="btn quiet" id="skip">Skip to the explorer</button>
+  </div>
+</section>
+
+<!-- ================= EXPLORER ================= -->
+<section id="viewExplorer" aria-label="Explorer" hidden>
+  <div class="work" id="w1">
+    <header><span class="num">1</span><h2>Generate a temperature time series</h2></header>
+    <p class="lead">The time series is a seasonal cycle, random variability and steady warming, from 1950 to 2099. Everything below is calculated from it.</p>
+    <div class="build">
+      <div class="ctl">
+        <div class="sl"><div class="top"><label for="sTrend">Warming rate</label><output id="sTrendo"></output></div><input type="range" id="sTrend" min="0" max="0.4" step="0.05"><div class="ends"><span>None</span><span>0.4 °C per decade</span></div></div>
+        <div class="sl"><div class="top"><label for="sNoise">Random variability</label><output id="sNoiseo"></output></div><input type="range" id="sNoise" min="0.5" max="2" step="0.1"><div class="ends"><span>Half</span><span>Double</span></div></div>
+        <div class="sl"><div class="top"><label for="sSeas">Seasonal cycle</label><output id="sSeaso"></output></div><input type="range" id="sSeas" min="0.5" max="2" step="0.1"><div class="ends"><span>Half</span><span>Double</span></div></div>
+        <div class="row"><button class="btn" id="reseed">New random time series</button><button class="btn quiet" id="reset">Reset to paper defaults</button></div>
+        <div class="say" id="say"></div>
+      </div>
+      <div class="two">
+        <div class="fig"><h3>The whole time series</h3><canvas id="cvSeries" role="img" aria-label="Annual mean, minimum and maximum temperature from 1950 to 2099 with the warming trend"></canvas>
+          <div class="key"><span><i class="ln" style="border-color:var(--ink)"></i>Annual mean</span><span><i style="background:var(--soft);border:1px solid var(--line)"></i>Coldest to warmest day of each year</span><span><i class="ln dash" style="border-color:var(--org)"></i>Warming trend</span></div></div>
+        <div class="fig"><h3>Three years in detail</h3><canvas id="cvZoom" role="img" aria-label="Three years of daily temperature with the seasonal cycle"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="work" id="w2">
+    <header><span class="num">2</span><h2>Choose definitions</h2></header>
+    <p class="lead">The Hobday et al. (2016) default is always included. Add up to three other definitions and adjust them.</p>
+    <div class="defs" id="defs"></div>
+    <p class="cap" style="max-width:85ch">Each choice carries an assumption. The percentile: where impacts begin. The minimum duration: how long exposure must last to matter. The baseline: whether organisms and ecosystems adjust as the climate warms (a fixed baseline assumes they do not; a detrended one assumes they keep pace).</p>
+  </div>
+
+  <div class="work" id="w3">
+    <header><span class="num">3</span><h2>Heatwaves under each definition</h2></header>
+    <p class="lead">Each row is one definition and each bar is a heatwave. Move through the time series: the definitions differ far more late in it than early.</p>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" id="winPrev">◀ Earlier</button><button class="btn" id="winNext">Later ▶</button>
+      <label class="lab" for="winSpan">Show</label><select id="winSpan"><option value="5">5 years</option><option value="10" selected>10 years</option><option value="25">25 years</option><option value="50">50 years</option><option value="100">100 years</option></select>
+      <label class="lab"><input type="checkbox" id="showThr" checked> Show thresholds</label>
+      <span class="lab" id="winWhere"></span>
+    </div>
+    <div class="fig"><canvas id="cvTL" role="img" aria-label="Temperature and the heatwaves detected under each definition"></canvas>
+      <div class="key" id="tlKey"></div>
+      <p class="cap">Numbers at the right give the events and heatwave days in the window shown. Thresholds are drawn when the window is 10 years or shorter.</p></div>
+  </div>
+
+  <div class="work" id="w4">
+    <header><span class="num">4</span><h2>Statistics through time</h2></header>
+    <p class="lead">Yearly statistics for the definitions you tick. One time series is noisy, so run an ensemble: many time series with the same properties and different random variability.</p>
+    <div class="row" style="margin-bottom:10px"><span class="lab">Statistic</span><div class="seg" id="statSeg"></div></div>
+    <div class="row" style="margin-bottom:10px"><span class="lab">Definitions</span><span id="showDefs" class="row"></span></div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn primary" id="runEns">Run ensemble</button>
+      <label class="lab" for="members">of</label><select id="members"><option value="100" selected>100 time series</option><option value="250">250 time series</option><option value="500">500 time series</option></select>
+      <label class="lab"><input type="checkbox" id="showSpread" checked> Show spread (10th to 90th percentile)</label>
+      <label class="lab"><input type="checkbox" id="showSingle" checked> Show the single time series</label>
+      <span class="lab" id="ensInfo"></span>
+    </div>
+    <div class="fig"><canvas id="cvStat" role="img" aria-label="The chosen MHW statistic through time for each ticked definition"></canvas>
+      <div class="key" id="statKey"></div>
+      <p class="cap" id="statCap"></p></div>
+    <div class="scroll" style="margin-top:12px"><table class="grid" id="statTable" style="max-width:none"></table></div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <p><b>About.</b> Companion to Sen Gupta et al., <i>Linking marine heatwave definitions to scientific purpose</i> (manuscript in preparation), Figure 2. The ocean is synthetic: the seasonal cycle and the character of the random variability were fitted to one observed time series.</p>
+  <p>All calculations run in your browser. With the paper defaults and time series 1 the results are the same every time the page loads. Version 0.9, December 2026. Citation and archive link to be added on publication.</p>
+</div></footer>
+
+<script>
+// ===== Model =====
+// A synthetic daily temperature record, 1950 to 2099, and marine heatwave detection after Hobday et al. (2016).
+// The seasonal cycle and the AR(2) noise are those fitted to an observed record for Fig. 2 of the paper.
+const DPY = 365, Y0 = 1950, NY = 150, ND = NY * DPY;
+const SEAS = { mean: 20.3576, h: [[1.488, 2.1697], [0.1326, 0.163], [-0.0526, 0.0281]] };   // °C; cosine and sine terms of harmonics 1 to 3
+const AR = { p1: 1.18256, p2: -0.23368, sig: 0.20911 };                                    // noise(t) = p1·noise(t−1) + p2·noise(t−2) + sig·z
+const STATS = ["days", "n", "dur", "imax", "ipk"];
+
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(seed) { const r = mulberry32(seed); let sp = null; return () => { if (sp !== null) { const s = sp; sp = null; return s; } let u = 0; while (u === 0) u = r(); const v = r(), m = Math.sqrt(-2 * Math.log(u)); sp = m * Math.sin(2 * Math.PI * v); return m * Math.cos(2 * Math.PI * v); }; }
+function seasCycle(scale) { const s = new Float64Array(DPY); for (let d = 0; d < DPY; d++) { let v = SEAS.mean; SEAS.h.forEach(([a, b], k) => { const p = 2 * Math.PI * (k + 1) * d / DPY; v += scale * (a * Math.cos(p) + b * Math.sin(p)); }); s[d] = v; } return s; }
+// o: { trend: °C per decade, noise: scale on the variability, seas: scale on the seasonal cycle }
+function makeSeries(o, seed, out) {
+  const g = gauss(seed), T = out || new Float64Array(ND), seas = seasCycle(o.seas); let a = 0, b = 0;
+  for (let i = 0; i < 500; i++) { const c = AR.p1 * a + AR.p2 * b + AR.sig * g(); b = a; a = c; }
+  const tr = o.trend / 10 / DPY;
+  for (let i = 0; i < ND; i++) { const c = AR.p1 * a + AR.p2 * b + AR.sig * g(); b = a; a = c; T[i] = seas[i % DPY] + tr * i + o.noise * c; }
+  return T;
+}
+function pct(sorted, q) { const p = (sorted.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p); return sorted[lo] + (sorted[hi] - sorted[lo]) * (p - lo); }
+function smooth(a, w) { const n = a.length, h = w >> 1, o = new Float64Array(n); for (let i = 0; i < n; i++) { let s = 0; for (let k = -h; k <= h; k++) s += a[(i + k + n) % n]; o[i] = s / (2 * h + 1); } return o; }
+function annualMeans(T) { const m = new Float64Array(NY); for (let y = 0; y < NY; y++) { let s = 0; const a = y * DPY; for (let k = 0; k < DPY; k++) s += T[a + k]; m[y] = s / DPY; } return m; }
+// Least-squares warming rate (°C per day) from the annual means
+function fitTrend(T) { const m = annualMeans(T); let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let y = 0; y < NY; y++) { sx += y; sy += m[y]; sxx += y * y; sxy += y * m[y]; } return (NY * sxy - sx * sy) / (NY * sxx - sx * sx) / DPY; }
+
+// d: { pct, base: "fixed" | "detrended", b0: first baseline year, bLen: baseline length in years, minDur, gap }
+// With a detrended baseline the fitted linear trend is removed first, so the threshold rises with the warming.
+function detect(T, d, wantEvents) {
+  const slope = d.base === "detrended" ? fitTrend(T) : 0, mid = ND / 2, y0 = d.b0 - Y0, nb = d.bLen;
+  const X = i => T[i] - slope * (i - mid);
+  const buf = new Float64Array(nb * 11), cr = new Float64Array(DPY), pr = new Float64Array(DPY);
+  for (let doy = 0; doy < DPY; doy++) {
+    let q = 0, s = 0;
+    for (let y = 0; y < nb; y++) { const a = (y0 + y) * DPY; for (let k = -5; k <= 5; k++) { const v = X(a + ((doy + k + DPY) % DPY)); buf[q++] = v; s += v; } }
+    cr[doy] = s / q; buf.sort(); pr[doy] = pct(buf, d.pct / 100);
+  }
+  const clim = smooth(cr, 31), thr = smooth(pr, 31);
+  const out = { clim, thr, slope, mid, events: wantEvents ? [] : null }; for (const k of STATS) out[k] = new Float32Array(NY);
+  out.imax.fill(NaN);
+  let i = 0, cur = null;                       // cur: [start, end] of the event being built
+  const close = () => {
+    let pk = -Infinity, pi = cur[0];
+    for (let k = cur[0]; k <= cur[1]; k++) { const v = X(k) - clim[k % DPY]; if (v > pk) { pk = v; pi = k; } out.days[(k / DPY) | 0]++; }
+    const y = (pi / DPY) | 0; out.n[y]++; out.dur[y] += cur[1] - cur[0] + 1; out.ipk[y] += pk; if (!(out.imax[y] >= pk)) out.imax[y] = pk;
+    if (wantEvents) out.events.push([cur[0], cur[1], pi, pk]);
+  };
+  while (i < ND) {
+    if (X(i) > thr[i % DPY]) {
+      let j = i; while (j < ND && X(j) > thr[j % DPY]) j++;
+      if (j - i >= d.minDur) { if (cur && i - cur[1] - 1 <= d.gap) cur[1] = j - 1; else { if (cur) close(); cur = [i, j - 1]; } }
+      i = j;
+    } else i++;
+  }
+  if (cur) close();
+  for (let y = 0; y < NY; y++) { if (out.n[y]) { out.dur[y] /= out.n[y]; out.ipk[y] /= out.n[y]; } else { out.dur[y] = NaN; out.ipk[y] = NaN; } }
+  return out;
+}
+// Annual mean temperature relative to a definition's climatology (the background warming)
+function warming(T, clim) { const m = annualMeans(T); let c = 0; for (let d = 0; d < DPY; d++) c += clim[d]; c /= DPY; const w = new Float32Array(NY); for (let y = 0; y < NY; y++) w[y] = m[y] - c; return w; }
+
+if (typeof module !== "undefined") module.exports = { DPY, Y0, NY, ND, STATS, makeSeries, detect, warming, fitTrend, seasCycle, annualMeans };
+
+// ===== Content =====
+const DEFAULT = { pct: 90, base: "fixed", b0: 1983, bLen: 30, minDur: 5, gap: 2 };
+const ADD = { pct: { pct: 95 }, early: { b0: 1951 }, detr: { base: "detrended" }, dur: { minDur: 10 }, copy: {} };
+const DCOL = ["ink", "mhw", "dhw", "abs"], LET = ["Default", "A", "B", "C"];
+const STATINFO = {
+  days: { name: "Heatwave days", axis: "Heatwave days per year", dec: 0 },
+  n: { name: "Number of events", axis: "Heatwave events per year", dec: 1 },
+  dur: { name: "Duration", axis: "Mean duration of the year's events (days)", dec: 0 },
+  imax: { name: "Maximum intensity", axis: "Strongest heatwave day of the year (°C above the usual temperature)", dec: 2 },
+  ipk: { name: "Mean peak intensity", axis: "Mean peak intensity of the year's events (°C above the usual temperature)", dec: 2 },
+};
+const ST4CAP = {
+  days: "Heatwave days rise slowly, then quickly, then level off near 365. The dotted line is every day of the year.",
+  n: "Events become more frequent, then fewer, as they merge into longer ones.",
+  dur: "Once events merge, the average duration climbs steeply. The axis stops at one year.",
+  imax: "The strongest day of the year warms more slowly than the ocean (dashed). The early decades are flat because only unusual years have an event at all.",
+  ipk: "The average event peak warms about half as fast as the ocean (dashed), because more and more marginal events are counted.",
+};
+const DEFSERIES = { trend: 0.2, noise: 1, seas: 1 }, SER4 = { trend: 0.3, noise: 1, seas: 1 };
+const QDEFS = [{ ...DEFAULT }, { ...DEFAULT, pct: 95 }, { ...DEFAULT, b0: 1951 }, { ...DEFAULT, minDur: 10 }];
+const BDEFS = [{ ...DEFAULT }, { ...DEFAULT, b0: 1951 }, { ...DEFAULT, base: "detrended" }];
+
+// ===== State =====
+const S = { stage: 1, series: { ...DEFSERIES }, seed: 1, defs: [{ ...DEFAULT }, { ...DEFAULT, b0: 1951 }], show: [true, true, true, true], win: { start: 1996, span: 10 },
+  stat: "days", stat4: "days", demo: { pct: 90, minDur: 5, gap: 2 }, showThr: true, spread: true, single: true, members: 100 };
+let T = null, RES = [], WARM = null, QRES = [], BRES = [], ENS = null, ENS4 = null, R4 = null, W4 = null, COL = {};
+const jobs = {};
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sig = () => JSON.stringify([S.series, S.defs]);
+function describe(d) { const p = []; if (d.pct !== 90) p.push(d.pct + "th percentile"); if (d.base === "detrended") p.push("detrended baseline"); if (d.b0 !== 1983 || d.bLen !== 30) p.push("baseline " + d.b0 + " to " + (d.b0 + d.bLen - 1)); if (d.minDur !== 5) p.push(d.minDur + "-day minimum"); if (d.gap !== 2) p.push("gap " + d.gap + " days");
+  const s = p.join(", "); return s ? s[0].toUpperCase() + s.slice(1) : "90th percentile, baseline 1983 to 2012, 5-day minimum, 2-day gap"; }
+const defName = (d, k) => k === 0 ? "Hobday et al. (2016) default" : describe(d);
+
+// ===== Compute =====
+function compute() {
+  T = makeSeries(S.series, S.seed); RES = S.defs.map(d => detect(T, d, true)); WARM = warming(T, RES[0].clim);
+  QRES = QDEFS.map(d => detect(T, d, true)); BRES = BDEFS.map(d => detect(T, d, false));
+  const T4 = makeSeries(SER4, S.seed); R4 = detect(T4, DEFAULT, false); W4 = warming(T4, R4.clim);
+}
+function agg(arr, M) {
+  const mean = new Float32Array(NY), lo = new Float32Array(NY), hi = new Float32Array(NY), frac = new Float32Array(NY), v = [];
+  for (let y = 0; y < NY; y++) { v.length = 0; for (let m = 0; m < M; m++) { const x = arr[m * NY + y]; if (!isNaN(x)) v.push(x); }
+    frac[y] = v.length / M; if (v.length) { v.sort((a, b) => a - b); let s = 0; for (const x of v) s += x; mean[y] = s / v.length; lo[y] = pct(v, 0.1); hi[y] = pct(v, 0.9); } else mean[y] = lo[y] = hi[y] = NaN; }
+  return { mean, lo, hi, frac };
+}
+function runEnsemble(key, defs, members, series, onProg, onDone) {
+  const job = jobs[key] = (jobs[key] || 0) + 1, data = defs.map(() => { const o = {}; for (const k of STATS) o[k] = new Float32Array(members * NY); return o; }), warm = new Float32Array(members * NY), buf = new Float64Array(ND); let m = 0;
+  const step = () => {
+    if (job !== jobs[key]) return; const t0 = performance.now();
+    while (m < members && performance.now() - t0 < 45) { makeSeries(series, 5000 + m, buf); defs.forEach((d, k) => { const r = detect(buf, d, false); for (const s of STATS) data[k][s].set(r[s], m * NY); if (k === 0) warm.set(warming(buf, r.clim), m * NY); }); m++; }
+    onProg(m); if (m < members) setTimeout(step, 0); else { const out = { members, defs: data.map(o => { const a = {}; for (const s of STATS) a[s] = agg(o[s], members); return a; }), warm: agg(warm, members) }; onDone(out); }
+  };
+  setTimeout(step, 30);
+}
+function runmean(a, w) { const h = w >> 1, o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - h); k <= Math.min(a.length - 1, i + h); k++) if (!isNaN(a[k])) { s += a[k]; c++; } o[i] = c >= 3 ? s / c : NaN; } return o; }
+const decade = (a, y) => { let s = 0, c = 0; for (let k = y - Y0; k < y - Y0 + 10; k++) if (!isNaN(a[k])) { s += a[k]; c++; } return c ? s / c : NaN; };
+
+// ===== Drawing helpers =====
+function readCols() { const cs = getComputedStyle(document.documentElement); for (const k of ["bg", "panel", "ink", "muted", "line", "accent", "mhw", "dhw", "abs", "org", "hit", "miss", "fa", "soft"]) COL[k] = cs.getPropertyValue("--" + k).trim(); COL.font = getComputedStyle(document.body).fontFamily; }
+function cv(id) {
+  const c = $(id), r = c.getBoundingClientRect(); if (r.width < 10 || r.height < 10) return null;
+  const dpr = window.devicePixelRatio || 1; c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height); g.font = "12px " + COL.font; g.lineJoin = "round";
+  return { g, w: r.width, h: r.height };
+}
+function ticks(lo, hi, n) { const s0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(s0))), f = s0 / mag, st = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, t = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) t.push(+v.toFixed(6)); return t; }
+function yAxis(g, b, yr, o = {}) {
+  const sy = v => b.y + b.h - (v - yr[0]) / (yr[1] - yr[0]) * b.h;
+  g.save(); g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle"; g.font = "11px " + COL.font;
+  for (const t of ticks(yr[0], yr[1], o.nt || 4)) { const y = Math.round(sy(t)) + 0.5; g.strokeStyle = COL.line; g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); g.stroke(); g.fillStyle = COL.muted; g.fillText(t, b.x - 6, y); }
+  if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.font = "600 11px " + COL.font; g.fillStyle = COL.muted; g.fillText(o.title, b.x, b.y - 5); }
+  g.restore(); return sy;
+}
+// Draws a line, breaking it where the value is missing
+function line(g, n, fx, fy, col, lw = 1.5, dash, alpha = 1) { g.save(); g.strokeStyle = col; g.lineWidth = lw; g.globalAlpha = alpha; if (dash) g.setLineDash(dash); g.beginPath(); let pen = false; for (let i = 0; i < n; i++) { const y = fy(i); if (isNaN(y)) { pen = false; continue; } if (pen) g.lineTo(fx(i), y); else { g.moveTo(fx(i), y); pen = true; } } g.stroke(); g.restore(); }
+function clip(g, b, fn) { g.save(); g.beginPath(); g.rect(b.x, b.y - 1, b.w, b.h + 2); g.clip(); fn(); g.restore(); }
+function yearTicks(g, b, y0, y1, yBottom) {
+  const span = y1 - y0, st = span <= 12 ? 1 : span <= 30 ? 5 : span <= 60 ? 10 : 25, X = y => b.x + (y - y0) / span * b.w;
+  g.save(); g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.textAlign = "center"; g.textBaseline = "top";
+  for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st) { const x = Math.round(X(y)) + 0.5; g.strokeStyle = COL.line; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, b.y); g.lineTo(x, yBottom); g.stroke(); if (st > 1) g.fillText(y, X(y), yBottom + 8); else if (y < y1) g.fillText(y, X(y + 0.5), yBottom + 6); }
+  g.restore(); return X;
+}
+// Temperature with heatwave bars for each definition. items: [{ res, col, label }]
+function drawTimeline(id, o) {
+  const k = cv(id); if (!k) return; const { g, w, h } = k, rows = o.rows === false ? 0 : o.items.length, RH = 20, wide = w >= 560, ML = 58, MR = rows && wide ? 124 : 8;
+  const a = (o.start - Y0) * DPY, n = o.span * DPY, end = a + n, b = { x: ML, y: 22, w: w - ML - MR, h: h - 22 - 24 - (rows ? rows * RH + 12 : 0) };
+  let lo = Infinity, hi = -Infinity; for (let i = a; i < end; i++) { if (T[i] < lo) lo = T[i]; if (T[i] > hi) hi = T[i]; }
+  const sy = yAxis(g, b, [lo - 0.3, hi + 0.3], { title: "Temperature (°C)" }), yBottom = h - 22, X = yearTicks(g, b, o.start, o.start + o.span, yBottom), sx = i => b.x + (i - a) / n * b.w;
+  const thr = (r, i) => r.thr[i % DPY] + r.slope * (i - r.mid), clm = (r, i) => r.clim[i % DPY] + r.slope * (i - r.mid);
+  clip(g, b, () => {
+    if (o.shade !== undefined) { const r = o.items[o.shade].res; g.fillStyle = COL.org; g.globalAlpha = 0.3; for (const e of r.events) if (e[1] >= a && e[0] < end) g.fillRect(sx(e[0]), b.y, Math.max(1.5, (e[1] - e[0] + 1) / n * b.w), b.h); g.globalAlpha = 1; line(g, n, j => sx(a + j), j => sy(clm(r, a + j)), COL.muted, 1.2); }
+    line(g, n, j => sx(a + j), j => sy(T[a + j]), COL.ink, o.span > 12 ? 0.6 : 1);
+    if (o.thr && o.span <= 10) o.items.forEach(it => line(g, n, j => sx(a + j), j => sy(thr(it.res, a + j)), o.shade !== undefined ? COL.org : COL[it.col], 1.4, [5, 3]));
+  });
+  o.items.slice(0, rows).forEach((it, q) => {
+    const ry = b.y + b.h + 12 + q * RH, rh = RH - 5; let ne = 0, nd = 0; g.fillStyle = COL.soft; g.fillRect(b.x, ry, b.w, rh);
+    g.save(); g.beginPath(); g.rect(b.x, ry, b.w, rh); g.clip(); g.fillStyle = COL[it.col];
+    for (const e of it.res.events) { if (e[1] < a) continue; if (e[0] >= end) break; g.fillRect(sx(e[0]), ry, Math.max(1.5, (e[1] - e[0] + 1) / n * b.w), rh); if (e[2] >= a && e[2] < end) ne++; nd += Math.min(e[1], end - 1) - Math.max(e[0], a) + 1; }
+    g.restore(); g.save(); g.textBaseline = "middle"; g.font = "700 12px " + COL.font; g.fillStyle = COL[it.col]; g.textAlign = "right"; g.fillText(it.label, b.x - 6, ry + rh / 2);
+    if (wide) { g.font = "11px " + COL.font; g.fillStyle = COL.muted; g.textAlign = "left"; g.fillText(ne + " events, " + nd + " days", b.x + b.w + 8, ry + rh / 2); } g.restore();
+  });
+}
+// A yearly statistic through time. lines: [{ col, single, ens }]. Baseline periods are drawn as bars under the axis.
+function drawStat(id, o) {
+  const k = cv(id); if (!k) return; const { g, w, h } = k, nb = (o.bases || []).length, b = { x: 56, y: 24, w: w - 80, h: h - 24 - 30 - (nb ? nb * 8 + 10 : 0) }, X = y => b.x + y / (NY - 1) * b.w, cap = o.stat === "dur" ? 365 : Infinity;
+  let top = o.stat === "days" ? 365 : 0.5;
+  if (o.stat !== "days") o.lines.forEach(l => { for (let y = 0; y < NY; y++) { const v = l.ens ? (o.spread ? l.ens.hi[y] : l.ens.mean[y]) : l.single[y]; if (v > top) top = v; } });
+  const wv = o.warm ? (o.warm.ens ? o.warm.ens.mean : o.warm.single) : null; let bot = 0;
+  if (wv) for (let y = 0; y < NY; y++) { if (wv[y] > top) top = wv[y]; if (wv[y] < bot) bot = wv[y]; }
+  top = Math.min(top * (o.stat === "days" ? 1.03 : 1.08), cap);
+  const sy = yAxis(g, b, [bot, top], { title: STATINFO[o.stat].axis }), yBottom = b.y + b.h; yearTicks(g, { x: b.x, y: b.y, w: b.w * (NY / (NY - 1)) }, Y0, Y0 + NY, yBottom);
+  clip(g, b, () => {
+    if (o.stat === "days") line(g, 2, j => b.x + j * b.w, () => sy(365), COL.muted, 1, [2, 3]);
+    if (wv) line(g, NY, X, y => sy(wv[y]), COL.muted, 2, [6, 4]);
+    o.lines.forEach(l => {
+      const c = COL[l.col];
+      if (l.ens && o.spread) { g.save(); g.fillStyle = c; g.globalAlpha = 0.14; g.beginPath(); let st = -1; const flush = e => { if (st < 0) return; g.moveTo(X(st), sy(l.ens.hi[st])); for (let y = st; y <= e; y++) g.lineTo(X(y), sy(Math.min(l.ens.hi[y], cap * 1.2))); for (let y = e; y >= st; y--) g.lineTo(X(y), sy(l.ens.lo[y])); g.closePath(); st = -1; };
+        for (let y = 0; y < NY; y++) { if (isNaN(l.ens.hi[y])) flush(y - 1); else if (st < 0) st = y; } flush(NY - 1); g.fill(); g.restore(); }
+      if (!l.ens) line(g, NY, X, y => sy(l.single[y]), c, 1.5);
+      else { if (o.single) line(g, NY, X, y => sy(l.single[y]), c, 0.9, null, 0.45); line(g, NY, X, y => sy(l.ens.mean[y]), c, 2.4); }
+    });
+  });
+  if (nb) { g.save(); g.font = "10.5px " + COL.font; g.fillStyle = COL.muted; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText("Baseline", b.x - 6, yBottom + 28 + (nb * 8 - 3) / 2);
+    o.bases.forEach((bs, q) => { const y = yBottom + 28 + q * 8; g.fillStyle = COL.soft; g.fillRect(b.x, y, b.w, 5); g.fillStyle = COL[bs.col]; g.fillRect(X(bs.b0 - Y0), y, bs.bLen / (NY - 1) * b.w, 5); }); g.restore(); }
+}
+
+// ===== Explainer =====
+function keyHtml(items) { return items.map(it => `<span><i style="background:var(--${it.col})"></i><b>${it.label}</b>${it.text ? "&nbsp; " + it.text : ""}</span>`).join(""); }
+function drawQ() { const items = QRES.map((res, q) => ({ res, col: DCOL[q], label: LET[q] })); drawTimeline("cvQ", { start: 1996, span: 10, items, thr: false });
+  $("qKey").innerHTML = keyHtml(items.map((it, q) => ({ ...it, text: q === 0 ? "90th percentile, baseline 1983 to 2012, 5-day minimum" : describe(QDEFS[q]) }))); }
+function drawRecipe() {
+  const d = { ...DEFAULT, ...S.demo }, res = detect(T, d, true), a = (2000 - Y0) * DPY, e = a + 2 * DPY; let ne = 0, nd = 0;
+  for (const ev of res.events) { if (ev[1] < a || ev[0] >= e) continue; ne++; nd += Math.min(ev[1], e - 1) - Math.max(ev[0], a) + 1; }
+  $("rPcto").textContent = d.pct + "th"; $("rDuro").textContent = d.minDur + (d.minDur === 1 ? " day" : " days"); $("rGapo").textContent = d.gap + (d.gap === 1 ? " day" : " days");
+  drawTimeline("cvRecipe", { start: 2000, span: 2, items: [{ res, col: "org", label: "" }], rows: false, shade: 0, thr: true });
+  $("recipeCap").innerHTML = `In these two years: <b>${ne} heatwave${ne === 1 ? "" : "s"}</b> covering <b>${nd} days</b>. The baseline is 1983 to 2012.`;
+}
+function drawBase() {
+  $("bTrend").value = S.series.trend; $("bTrendo").textContent = S.series.trend === 0 ? "None" : S.series.trend.toFixed(2) + " °C per decade";
+  const names = ["Fixed baseline, 1983 to 2012", "Earlier fixed baseline, 1951 to 1980", "Detrended baseline"];
+  drawStat("cvBase", { stat: "days", single: true, lines: BRES.map((r, q) => ({ col: DCOL[q], single: r.days })), bases: [{ b0: 1983, bLen: 30, col: "ink" }, { b0: 1951, bLen: 30, col: "mhw" }] });
+  $("baseKey").innerHTML = keyHtml(names.map((t, q) => ({ col: DCOL[q], label: t })));
+}
+function drawStat4() {
+  const st = S.stat4, ready = ENS4 && ENS4 !== "busy"; $("st4Cap").textContent = (ready ? "Mean of " + ENS4.members + " time series with the default definition; shading holds 80% of them. " : "One time series (calculating the ensemble…). ") + ST4CAP[st] + " Warming here is 0.3 °C per decade, faster than the default, so the levelling-off shows before 2100.";
+  drawStat("cvStat4", { stat: st, single: false, spread: true, lines: [{ col: "ink", single: R4[st], ens: ready ? ENS4.defs[0][st] : null }], warm: st === "imax" || st === "ipk" ? { single: W4, ens: ready ? ENS4.warm : null } : null, bases: [{ b0: 1983, bLen: 30, col: "ink" }] });
+  if (!ENS4) { ENS4 = "busy"; runEnsemble("e4", [{ ...DEFAULT }], 60, SER4, () => {}, out => { ENS4 = out; if (!$("viewExplainer").hidden && S.stage === 4) drawStat4(); }); }
+}
+function renderStage() {
+  document.querySelectorAll(".stage").forEach(el => el.hidden = +el.dataset.stage !== S.stage);
+  document.querySelectorAll("#steps button").forEach(b => b.dataset.go == S.stage ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
+  $("stepBack").disabled = S.stage === 1; $("stepNext").textContent = S.stage === 4 ? "Open the explorer" : "Next";
+  [drawQ, drawRecipe, drawBase, drawStat4][S.stage - 1]();
+}
+
+// ===== Explorer =====
+function renderSeries() {
+  const s = S.series; $("sTrend").value = s.trend; $("sNoise").value = s.noise; $("sSeas").value = s.seas;
+  $("sTrendo").textContent = s.trend === 0 ? "None" : s.trend.toFixed(2) + " °C per decade"; $("sNoiseo").textContent = Math.round(s.noise * 100) + "% (±" + (0.755 * s.noise).toFixed(2) + " °C)"; $("sSeaso").textContent = Math.round(s.seas * 100) + "% (±" + (2.63 * s.seas).toFixed(1) + " °C)";
+  $("say").innerHTML = `<p>Time series ${S.seed}. Mean temperature in 1950 about <b>20.4 °C</b>, warming by <b>${(s.trend * 15).toFixed(1)} °C</b> by 2099.</p><p>The seasonal cycle swings about ${(2.63 * s.seas).toFixed(1)} °C either side of the mean. Random variability has a standard deviation of ${(0.755 * s.noise).toFixed(2)} °C and is persistent: warm and cool spells typically last weeks.</p><p>The variability does not change through the time series. Only the mean warms.</p>`;
+  let k = cv("cvSeries");
+  if (k) { const { g, w, h } = k, b = { x: 46, y: 22, w: w - 70, h: h - 46 }, mn = new Float32Array(NY), mx = new Float32Array(NY), am = annualMeans(T); let lo = Infinity, hi = -Infinity;
+    for (let y = 0; y < NY; y++) { let a = Infinity, c = -Infinity; for (let d = 0; d < DPY; d++) { const v = T[y * DPY + d]; if (v < a) a = v; if (v > c) c = v; } mn[y] = a; mx[y] = c; lo = Math.min(lo, a); hi = Math.max(hi, c); }
+    const sy = yAxis(g, b, [lo - 0.3, hi + 0.3], { title: "Temperature (°C)" }), X = y => b.x + y / (NY - 1) * b.w; yearTicks(g, { x: b.x, y: b.y, w: b.w * (NY / (NY - 1)) }, Y0, Y0 + NY, b.y + b.h);
+    clip(g, b, () => { g.fillStyle = COL.soft; g.beginPath(); for (let y = 0; y < NY; y++) g.lineTo(X(y), sy(mx[y])); for (let y = NY - 1; y >= 0; y--) g.lineTo(X(y), sy(mn[y])); g.fill(); const sl = fitTrend(T) * DPY, m0 = am.reduce((p, v) => p + v, 0) / NY; line(g, NY, X, y => sy(am[y]), COL.ink, 1.4); line(g, NY, X, y => sy(m0 + sl * (y - (NY - 1) / 2)), COL.org, 1.6, [6, 4]); }); }
+  k = cv("cvZoom");
+  if (k) { const { g, w, h } = k, b = { x: 46, y: 22, w: w - 56, h: h - 46 }, a = 50 * DPY, n = 3 * DPY, seas = seasCycle(s.seas); let lo = Infinity, hi = -Infinity; for (let i = a; i < a + n; i++) { lo = Math.min(lo, T[i]); hi = Math.max(hi, T[i]); }
+    const sy = yAxis(g, b, [lo - 0.3, hi + 0.3], { title: "Daily temperature (°C), with the seasonal cycle" }); yearTicks(g, b, 2000, 2003, b.y + b.h);
+    clip(g, b, () => { line(g, n, j => b.x + j / n * b.w, j => sy(seas[(a + j) % DPY] + s.trend / 10 / DPY * (a + j)), COL.muted, 1.2); line(g, n, j => b.x + j / n * b.w, j => sy(T[a + j]), COL.ink, 1); }); }
+}
+function renderDefs() {
+  const n = S.defs.length;
+  $("defs").innerHTML = S.defs.map((d, k) => { const lock = k === 0, dis = lock ? " disabled" : "";
+    return `<div class="def" style="--c:var(--${DCOL[k]})"${lock ? " data-locked" : ""}><h3><span>${LET[k]}</span>${!lock && n > 2 ? `<button class="btn quiet" data-rm="${k}" aria-label="Remove definition ${LET[k]}">Remove</button>` : ""}</h3><p class="what" id="what${k}">${defName(d, k)}</p>
+      <div class="sl"><div class="top"><label for="d${k}pct">Percentile</label><output id="d${k}pcto">${d.pct}th</output></div><input type="range" id="d${k}pct" data-k="${k}" data-f="pct" min="80" max="99" step="1" value="${d.pct}"${dis}></div>
+      <div class="two-in"><label for="d${k}base">Baseline</label><select id="d${k}base" data-k="${k}" data-f="base"${dis}><option value="fixed"${d.base === "fixed" ? " selected" : ""}>Fixed</option><option value="detrended"${d.base === "detrended" ? " selected" : ""}>Detrended</option></select>
+        <select id="d${k}bLen" data-k="${k}" data-f="bLen" aria-label="Baseline length"${dis}>${[10, 20, 30].map(v => `<option value="${v}"${d.bLen === v ? " selected" : ""}>${v} years</option>`).join("")}</select></div>
+      <div class="sl"><div class="top"><label for="d${k}b0">Baseline period</label><output id="d${k}b0o">${d.b0} to ${d.b0 + d.bLen - 1}</output></div><input type="range" id="d${k}b0" data-k="${k}" data-f="b0" min="1950" max="${2100 - d.bLen}" step="1" value="${d.b0}"${dis}></div>
+      <div class="sl"><div class="top"><label for="d${k}minDur">Minimum duration</label><output id="d${k}minDuro">${d.minDur} days</output></div><input type="range" id="d${k}minDur" data-k="${k}" data-f="minDur" min="1" max="30" step="1" value="${d.minDur}"${dis}></div>
+      <div class="sl"><div class="top"><label for="d${k}gap">Gap joined</label><output id="d${k}gapo">${d.gap} days</output></div><input type="range" id="d${k}gap" data-k="${k}" data-f="gap" min="0" max="10" step="1" value="${d.gap}"${dis}></div></div>`; }).join("")
+    + (n < 4 ? `<div class="addtile"><button class="btn primary big" data-add="copy">+ Add another definition</button><p class="lab">It starts as a copy of the default. Or start from:</p><div class="row"><button class="btn" data-add="pct">95th percentile</button><button class="btn" data-add="early">Earlier baseline</button><button class="btn" data-add="detr">Detrended baseline</button><button class="btn" data-add="dur">10-day minimum</button></div></div>` : `<p class="lab" style="grid-column:1/-1">Four definitions is the maximum. Remove one to add another.</p>`);
+  $("showDefs").innerHTML = S.defs.map((d, k) => `<label class="lab" style="color:var(--${DCOL[k]});font-weight:600"><input type="checkbox" data-show="${k}"${S.show[k] ? " checked" : ""}> ${LET[k]}</label>`).join("");
+}
+const items = () => S.defs.map((d, k) => ({ res: RES[k], col: DCOL[k], label: LET[k], text: k === 0 ? "" : describe(d) }));
+function renderTL() {
+  S.win.start = clamp(S.win.start, Y0, Y0 + NY - S.win.span); drawTimeline("cvTL", { start: S.win.start, span: S.win.span, items: items(), thr: S.showThr });
+  $("winWhere").textContent = S.win.start + " to " + (S.win.start + S.win.span - 1); $("tlKey").innerHTML = keyHtml(items());
+}
+const ensOK = () => ENS && ENS !== "busy" && ENS.sig === sig();
+function renderStat() {
+  const st = S.stat, ok = ensOK(), inten = st === "imax" || st === "ipk", shown = S.defs.map((d, k) => k).filter(k => S.show[k]);
+  drawStat("cvStat", { stat: st, single: S.single, spread: S.spread, lines: shown.map(k => ({ col: DCOL[k], single: RES[k][st], ens: ok ? ENS.defs[k][st] : null })), warm: inten ? { single: WARM, ens: ok ? ENS.warm : null } : null,
+    bases: shown.map(k => ({ b0: S.defs[k].b0, bLen: S.defs[k].bLen, col: DCOL[k] })) });
+  $("statKey").innerHTML = keyHtml(items().filter((it, k) => S.show[k])) + (inten ? `<span><i class="ln dash" style="border-color:var(--muted)"></i>Background warming (annual mean temperature relative to the default baseline)</span>` : "");
+  $("ensInfo").textContent = ENS === "busy" ? $("ensInfo").textContent : ok ? "Ensemble of " + ENS.members + " time series." : ENS ? "Settings have changed. Run the ensemble again." : "No ensemble yet: lines show one time series.";
+  $("statCap").textContent = (ok ? "Thick lines: ensemble mean. " + (S.spread ? "Shading: the range that holds 80% of the time series. " : "") + (S.single ? "Thin lines: yearly values from the single time series. " : "") : "Yearly values from one time series. Run the ensemble for a clearer picture. ") + "Bars under the axis mark each definition's baseline period." + (st === "dur" ? " The axis stops at one year." : "") + (inten ? " Intensity is only defined in years with an event, so early values come from the few years that have one." : "");
+  const src = k => ok ? ENS.defs[k][st].mean : RES[k][st], f = v => isNaN(v) ? "–" : v.toFixed(STATINFO[st].dec), decs = [1950, 2000, 2050, 2090];
+  let html = `<tr><th>${STATINFO[st].name}, ${ok ? "ensemble mean" : "single time series"}</th>` + decs.map(y => `<th>${y}s</th>`).join("") + (st === "days" ? "<th>Half the year in heatwave from</th>" : inten && ok ? "<th>Years with an event, 1950s</th>" : "") + "</tr>";
+  for (const k of shown) { const a = src(k), dd = ok ? ENS.defs[k].days.mean : RES[k].days; let half = "never"; for (let y = 0; y < NY; y++) if (dd[y] >= DPY / 2) { half = Y0 + y; break; }
+    html += `<tr><td><b style="color:var(--${DCOL[k]})">${LET[k]}</b>${k ? " " + describe(S.defs[k]) : ""}</td>` + decs.map(y => `<td>${f(decade(a, y))}</td>`).join("") + (st === "days" ? `<td>${half}</td>` : inten && ok ? `<td>${Math.round(decade(ENS.defs[k][st].frac, 1950) * 100)}%</td>` : "") + "</tr>"; }
+  if (inten) { const a = ok ? ENS.warm.mean : WARM; html += `<tr><td>Background warming (°C)</td>` + decs.map(y => `<td>${f(decade(a, y))}</td>`).join("") + (ok ? "<td></td>" : "") + "</tr>"; }
+  $("statTable").innerHTML = html;
+}
+function renderExplorer() { renderSeries(); renderTL(); renderStat(); document.querySelectorAll("#statSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.stat)); }
+function render() { if ($("viewExplainer").hidden) renderExplorer(); else renderStage(); }
+
+// ===== Actions =====
+function seriesChanged() { jobs.main = (jobs.main || 0) + 1; if (ENS === "busy") ENS = null; compute(); render(); }
+function defChanged(k) { jobs.main = (jobs.main || 0) + 1; if (ENS === "busy") ENS = null; RES[k] = detect(T, S.defs[k], true); if (k === 0) WARM = warming(T, RES[0].clim); renderTL(); renderStat(); }
+function show(view, noHash) {
+  const ex = view === "explorer"; $("viewExplainer").hidden = ex; $("viewExplorer").hidden = !ex; $("navExplainer").setAttribute("aria-selected", !ex); $("navExplorer").setAttribute("aria-selected", ex);
+  if (!noHash) { try { history.replaceState(null, "", "#" + view); } catch (e) { location.hash = view; } }
+  render(); window.scrollTo(0, 0);
+}
+function seg(id, list, get, set) { const el = $(id); el.innerHTML = list.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === get()}">${t}</button>`).join(""); el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; set(b.dataset.k); el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.k === get())); }); }
+function init() {
+  readCols(); if (/mhw-definition-explorer\.html$/.test(location.pathname)) $("homeLink").hidden = false;
+  const stats = STATS.map(k => [k, STATINFO[k].name]);
+  seg("st4Seg", stats, () => S.stat4, k => { S.stat4 = k; drawStat4(); }); seg("statSeg", stats, () => S.stat, k => { S.stat = k; renderStat(); });
+  $("navExplainer").onclick = () => show("explainer"); $("navExplorer").onclick = () => show("explorer"); $("skip").onclick = () => show("explorer");
+  $("steps").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.stage = +b.dataset.go; renderStage(); } });
+  $("stepBack").onclick = () => { if (S.stage > 1) { S.stage--; renderStage(); } }; $("stepNext").onclick = () => { if (S.stage < 4) { S.stage++; renderStage(); window.scrollTo(0, 0); } else show("explorer"); };
+  for (const [id, f] of [["rPct", "pct"], ["rDur", "minDur"], ["rGap", "gap"]]) $(id).oninput = e => { S.demo[f] = +e.target.value; drawRecipe(); };
+  let raf = 0; const later = fn => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fn); };
+  $("bTrend").oninput = e => { S.series.trend = +e.target.value; later(seriesChanged); };
+  for (const [id, f] of [["sTrend", "trend"], ["sNoise", "noise"], ["sSeas", "seas"]]) $(id).oninput = e => { S.series[f] = +e.target.value; later(seriesChanged); };
+  $("reseed").onclick = () => { S.seed++; seriesChanged(); }; $("reset").onclick = () => { S.series = { ...DEFSERIES }; S.seed = 1; S.defs = [{ ...DEFAULT }, { ...DEFAULT, b0: 1951 }]; S.show = [true, true, true, true]; ENS = null; renderDefs(); seriesChanged(); };
+  $("defs").addEventListener("input", e => { const el = e.target, k = +el.dataset.k, f = el.dataset.f; if (!f) return; const d = S.defs[k]; d[f] = f === "base" ? el.value : +el.value;
+    if (f === "bLen") { d.b0 = Math.min(d.b0, 2100 - d.bLen); const sl = $("d" + k + "b0"); sl.max = 2100 - d.bLen; sl.value = d.b0; }
+    $("d" + k + "pcto").textContent = d.pct + "th"; $("d" + k + "b0o").textContent = d.b0 + " to " + (d.b0 + d.bLen - 1); $("d" + k + "minDuro").textContent = d.minDur + (d.minDur === 1 ? " day" : " days"); $("d" + k + "gapo").textContent = d.gap + (d.gap === 1 ? " day" : " days"); $("what" + k).textContent = defName(d, k);
+    later(() => defChanged(k)); });
+  $("defs").addEventListener("click", e => { const ad = e.target.closest("[data-add]"); if (ad) { if (S.defs.length >= 4) return; S.defs.push({ ...DEFAULT, ...ADD[ad.dataset.add] }); S.show[S.defs.length - 1] = true; RES.push(null); renderDefs(); defChanged(S.defs.length - 1); return; }
+    const b = e.target.closest("[data-rm]"); if (!b) return; const k = +b.dataset.rm; S.defs.splice(k, 1); RES.splice(k, 1); S.show.splice(k, 1); S.show.push(true); jobs.main = (jobs.main || 0) + 1; ENS = null; renderDefs(); renderTL(); renderStat(); });
+  $("showDefs").addEventListener("change", e => { const k = e.target.dataset.show; if (k === undefined) return; S.show[+k] = e.target.checked; renderStat(); });
+  const pan = d => { S.win.start += d * Math.max(1, Math.round(S.win.span / 2)); renderTL(); }; $("winPrev").onclick = () => pan(-1); $("winNext").onclick = () => pan(1);
+  $("winSpan").onchange = e => { const mid = S.win.start + S.win.span / 2; S.win.span = +e.target.value; S.win.start = Math.round(mid - S.win.span / 2); renderTL(); };
+  $("showThr").onchange = e => { S.showThr = e.target.checked; renderTL(); }; $("showSpread").onchange = e => { S.spread = e.target.checked; renderStat(); }; $("showSingle").onchange = e => { S.single = e.target.checked; renderStat(); };
+  $("members").onchange = e => { S.members = +e.target.value; };
+  $("runEns").onclick = () => { const s0 = sig(); ENS = "busy"; $("ensInfo").textContent = "Running… 0 of " + S.members; runEnsemble("main", S.defs.map(d => ({ ...d })), S.members, { ...S.series }, m => { $("ensInfo").textContent = "Running… " + m + " of " + S.members; }, out => { out.sig = s0; ENS = out; renderStat(); }); };
+  let rz = 0; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+  const themed = () => { readCols(); render(); };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themed); new MutationObserver(themed).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("hashchange", () => show(location.hash === "#explorer" ? "explorer" : "explainer", true));
+  compute(); renderDefs(); show(location.hash === "#explorer" ? "explorer" : "explainer", true);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { readCols(); render(); });
+}
+init();
+</script>
+</body>
+</html>
